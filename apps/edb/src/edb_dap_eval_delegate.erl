@@ -545,6 +545,7 @@ safe_length(List) -> safe_length(List, 0).
     Acc :: non_neg_integer().
 safe_length([], Acc) -> {proper, Acc};
 safe_length([_ | Tail], Acc) when is_list(Tail) -> safe_length(Tail, Acc + 1);
+% eqwalizer:ignore T301419764 improper lists, detected as uncovered clause
 safe_length([_ | _Improper], Acc) -> {improper, Acc + 1}.
 
 -spec safe_enumerate(StartIndex, List) -> [{Index, A} | {improper_tail, Index, T}] when
@@ -555,6 +556,7 @@ safe_length([_ | _Improper], Acc) -> {improper, Acc + 1}.
     T :: term().
 safe_enumerate(_StartIndex, []) -> [];
 safe_enumerate(StartIndex, [H | Tl]) when is_list(Tl) -> [{StartIndex, H} | safe_enumerate(StartIndex + 1, Tl)];
+% eqwalizer:ignore T301419764 improper lists, detected as uncovered clause
 safe_enumerate(StartIndex, [H | Improper]) -> [{StartIndex, H}, {improper_tail, StartIndex + 1, Improper}].
 
 -spec safe_nthtail(N, List) -> List when
@@ -579,6 +581,7 @@ safe_sublist(List, Start, Count) ->
 safe_take(_, 0) -> [];
 safe_take([], _) -> [];
 safe_take([H | T], N) when is_list(T) -> [H | safe_take(T, N - 1)];
+% eqwalizer:ignore T301419764 improper lists, detected as uncovered clause
 safe_take([H | Tail], _) -> [H | Tail].
 
 % -----------------------------------------------------------------------------

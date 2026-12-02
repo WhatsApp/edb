@@ -266,6 +266,7 @@ handle_debuggee_port_event({exit_status, Status}, #{state := launching}) ->
     };
 handle_debuggee_port_event({exit_status, _Status}, _State) ->
     #{};
+% eqwalizer:ignore T301419764 defensive code
 handle_debuggee_port_event(UnexpectedEvent, _State) ->
     ?LOG_WARNING("Skipping unexpected port event ~tp", [UnexpectedEvent]),
     #{}.

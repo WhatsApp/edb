@@ -130,6 +130,7 @@ handle_call(_Request, _From, State) ->
     Request :: {send, payload()}.
 handle_cast({send, Payload}, State) ->
     {noreply, send(Payload, State)};
+% eqwalizer:ignore T301419764: defensive code
 handle_cast(_, State) ->
     {noreply, State}.
 
