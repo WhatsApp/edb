@@ -71,3 +71,213 @@ jobs:
       # T198620072: Solve the existing Dialyzer issues, then enable this
       # - name: Dialyzer
       #   run: rebar3 dialyzer
+  # Experimental Windows support. OTP 30 is unreleased, and the Windows
+  # binary-stdio fix (erlang/otp#10258) exists only on OTP master, so this
+  # job builds OTP from a pinned master SHA. erlef/setup-beam cannot be used
+  # here: it only installs prebuilt releases.
+  #
+  # Scope is deliberately narrow: build edb and run the Common Test suites.
+  # Formatting, XRef, ELP, and eqWAlizer are platform-independent and stay on
+  # the main build job.
+  #
+  # Once OTP 30 is released, fold Windows into the main build matrix via
+  # setup-beam and retire this job.
+  build-windows:
+    name: Build and test (Windows, OTP master)
+    runs-on: windows-2025
+    # Cancel superseded runs on the same branch: pushes during iteration only
+    # need the latest result.
+    concurrency:
+      group: ci-windows-${{ github.ref }}
+      cancel-in-progress: true
+    # Bump OTP_MASTER_SHA to test a newer OTP master. The built OTP is cached
+    # keyed by this SHA, so a full rebuild only happens on bump (or on cache
+    # eviction).
+    env:
+      OTP_MASTER_SHA: '52bcd9336f786b22901e69b275af0c771a3ddb7f' # master as of 2026-12-10
+      OPENSSL_VERSION: 3.5.10
+      OPENSSL_INSTALLER: Win64OpenSSL
+      OPENSSL_SHA256: 82b2733923963de7082a91d81500f9554b9eb892d80a31a2d7e5cb82ba5dbbdc
+      # Nightly rebar3: rebar3 3.25.x only supports OTP 26-28 and 3.28.x only
+      # goes to OTP 29. For OTP 30 master we need a rebar3 built against it.
+      # Same URL setup-beam uses for rebar3-version: nightly.
+      REBAR3_URL: https://s3.amazonaws.com/rebar3-nightly/rebar3
+    defaults:
+      run:
+        shell: wsl-bash {0}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      # Exact-match key on purpose: a stale OTP built from another SHA must
+      # never silently stand in for the pinned one. Restore and save are
+      # separate steps (not the unified actions/cache) so the save below
+      # can be forced with if: always(): a failed or cancelled run still
+      # banks its (possibly partial) tree and the next run resumes it.
+      - name: Restore cached OTP build
+        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: otp
+          key: otp-win64-master-${{ env.OTP_MASTER_SHA }}
+      # actions/cache does not reliably report cache-hit on Windows, so check
+      # for the built tree directly (same trick as erlang/otp's own CI).
+      - name: Check OTP cache contents
+        id: otp-check
+        shell: pwsh
+        run: |
+          if (Test-Path otp\bin\win32\erl.exe) { Add-Content $env:GITHUB_OUTPUT "hit=true" } else { Add-Content $env:GITHUB_OUTPUT "hit=false" }
+      # WSL must be set up before any step using the wsl-bash shell.
+      # Cached runs skip it (like every other wsl-bash step) entirely.
+      - name: Set up WSL
+        if: steps.otp-check.outputs.hit != 'true'
+        uses: Vampire/setup-wsl@4c48163d9f981914dd8caa0fc335fe19cca5bff4 # v7.2.0
+        with:
+          distribution: Ubuntu-18.04
+      # A git checkout on Windows would convert shell scripts and Makefiles
+      # to CRLF (actions/checkout enables autocrlf), breaking their
+      # shebangs (`/bin/sh^M: bad interpreter`) under WSL. The source
+      # tarball preserves LF endings, mirroring erlang/otp's own CI.
+      - name: Download OTP master sources
+        if: steps.otp-check.outputs.hit != 'true'
+        shell: pwsh
+        run: |
+          # A previous failed build may have been cached as a partial tree;
+          # resume into it instead of re-extracting over it.
+          if (Test-Path otp) {
+              Write-Host "Reusing existing otp tree"
+              exit 0
+          }
+          $ProgressPreference = 'SilentlyContinue'
+          $tarball = Join-Path $env:RUNNER_TEMP 'otp-src.tar.gz'
+          Invoke-WebRequest "https://github.com/erlang/otp/archive/${{ env.OTP_MASTER_SHA }}.tar.gz" -OutFile $tarball
+          tar.exe -xzf $tarball
+          Move-Item "otp-${{ env.OTP_MASTER_SHA }}" otp
+      - name: Skip unneeded GUI applications
+        if: steps.otp-check.outputs.hit != 'true'
+        run: |
+          # wx, Java and ODBC are disabled via configure flags below. These
+          # four GUI tools have no --without-* configure option, so skip
+          # them the same way configure itself does (its --without-* flags
+          # just write SKIP files): their wx modules cannot compile with
+          # --without-wx (OTP builds with warnings as errors). Neither
+          # rebar3 nor Common Test needs them at build or run time
+          # (common_test lists them only as informational
+          # runtime_dependencies). Runs on every cache miss (not just fresh
+          # extracts) so resumed partial trees get the SKIP files too.
+          cd otp
+          for app in debugger observer et reltool; do
+            echo "edb CI: GUI application, needs wx which is disabled" > lib/$app/SKIP
+          done
+      - name: Install WSL build dependencies
+        if: steps.otp-check.outputs.hit != 'true'
+        run: apt update && apt install -y make autoconf unzip
+      - name: Cache OpenSSL installer
+        if: steps.otp-check.outputs.hit != 'true'
+        uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: openssl-installer
+          key: openssl-installer-${{ env.OPENSSL_VERSION }}-x64-${{ env.OPENSSL_SHA256 }}
+      # crypto/ssl must be functional (rebar3 fetches hex deps over TLS), so
+      # OTP is built against a pinned OpenSSL, mirroring erlang/otp's CI.
+      # Static linking (--disable-dynamic-ssl-lib) means cached OTP builds do
+      # not need OpenSSL installed at all.
+      - name: Install OpenSSL
+        if: steps.otp-check.outputs.hit != 'true'
+        shell: pwsh
+        env:
+          OPENSSL_INSTALLER: ${{ env.OPENSSL_INSTALLER }}
+          OPENSSL_SHA256: ${{ env.OPENSSL_SHA256 }}
+        run: |
+          $version = $env:OPENSSL_VERSION.Replace('.', '_')
+          $file = "$($env:OPENSSL_INSTALLER)-$version.exe"
+          $dir = Join-Path $env:GITHUB_WORKSPACE 'openssl-installer'
+          $installer = Join-Path $dir $file
+          if (Test-Path $installer) {
+              Write-Host "Using cached $file"
+          } else {
+              New-Item -ItemType Directory -Force -Path $dir | Out-Null
+              $ProgressPreference = 'SilentlyContinue'
+              Invoke-WebRequest "https://slproweb.com/download/$file" -OutFile $installer
+          }
+          $actualHash = (Get-FileHash $installer -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actualHash -ne $env:OPENSSL_SHA256.ToLowerInvariant()) {
+              throw "Unexpected OpenSSL installer hash: $actualHash"
+          }
+          $process = Start-Process $installer -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-','/DIR=C:\OpenSSL-Win64' -Wait -PassThru
+          if ($process.ExitCode -ne 0) {
+              throw "OpenSSL installer failed with exit code $($process.ExitCode)"
+          }
+      # No wxWidgets, docs, or installer packaging: edb needs none of them.
+      # This closely follows erlang/otp's reusable-build-windows.yaml.
+      - name: Configure and build OTP
+        if: steps.otp-check.outputs.hit != 'true'
+        run: |
+          cd otp
+          export ERL_TOP=`pwd`
+          export MAKEFLAGS=-j$(($(nproc) + 2))
+          export ERLC_USE_SERVER=true
+          export ERTS_SKIP_DEPEND=true
+          eval `./otp_build env_win32 x64`
+          ./otp_build configure --with-ssl=/mnt/c/OpenSSL-Win64 --disable-dynamic-ssl-lib --without-wx --without-javac --without-odbc
+          # erl_interface steals erl_md5.c/.h from erts via its `depend`
+          # target, which `otp_build boot` never runs when ERTS_SKIP_DEPEND
+          # is set (top-level `make depend` is a no-op then too). Copy them
+          # explicitly so ei_connect.c cannot compile before they exist.
+          mkdir -p lib/erl_interface/src/erts
+          cp erts/emulator/beam/erl_md5.c erts/emulator/beam/erl_md5.h lib/erl_interface/src/erts/
+          ./otp_build boot -a
+      - name: Verify OTP build
+        if: steps.otp-check.outputs.hit != 'true'
+        run: |
+          cd otp
+          echo "--- skipped applications (wx is expected) ---"
+          cat lib/SKIP-APPLICATIONS 2>/dev/null || true
+          cat lib/*/SKIP 2>/dev/null || true
+          echo "--- skipped crypto/ssl/common_test is fatal ---"
+          if grep -r -e '^crypto$' -e '^ssl$' -e '^common_test$' lib/SKIP-APPLICATIONS lib/*/SKIP 2>/dev/null; then
+            exit 1
+          fi
+          REL=$(./bin/win32/erl.exe -noshell -eval 'io:format("~s", [erlang:system_info(otp_release)]), halt().')
+          echo "OTP release: $REL"
+          case "$REL" in
+            30*) ;;
+            *) echo "unexpected OTP release, want 30.x"; exit 1 ;;
+          esac
+      - name: Add OTP to PATH
+        shell: pwsh
+        run: Add-Content $env:GITHUB_PATH "$pwd\otp\bin\win32"
+      - name: Install rebar3
+        shell: pwsh
+        timeout-minutes: 15
+        run: |
+          $ProgressPreference = 'SilentlyContinue'
+          Invoke-WebRequest "${{ env.REBAR3_URL }}" -OutFile "$env:GITHUB_WORKSPACE\rebar3"
+          escript "$env:GITHUB_WORKSPACE\rebar3" version
+      - name: Compile
+        shell: pwsh
+        timeout-minutes: 20
+        run: escript "$env:GITHUB_WORKSPACE\rebar3" compile
+      - name: Escriptize
+        shell: pwsh
+        timeout-minutes: 10
+        run: escript "$env:GITHUB_WORKSPACE\rebar3" escriptize
+      - name: Test
+        shell: pwsh
+        timeout-minutes: 60
+        run: escript "$env:GITHUB_WORKSPACE\rebar3" ct
+      - name: Upload Windows escript
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          # Fail if escriptize produced nothing; the default 'warn' would let
+          # a build that shipped nothing pass as green.
+          if-no-files-found: error
+          name: edb-windows-otp-master
+          path: _build/default/bin/edb
+      - name: Save OTP build cache
+        # Regular steps are skipped after a failure; always() banks the
+        # (possibly partial) tree so the next run resumes incrementally.
+        # Saved only on a miss: on a hit the key already exists.
+        if: always() && steps.otp-check.outputs.hit != 'true'
+        uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: otp
+          key: otp-win64-master-${{ env.OTP_MASTER_SHA }}

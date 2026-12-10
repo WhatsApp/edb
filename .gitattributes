@@ -1,0 +1,4 @@
+# Force LF line endings on checkout everywhere. CRLF checkouts break
+# EDB: generated code snippets are injected through ERL_AFLAGS, where a CR
+# would terminate the `-eval` word and break the snippet apart.
+* text=auto eol=lf

@@ -48,8 +48,21 @@ start_test_client(Config) ->
 -spec start_test_client(Config :: ct_suite:ct_config(), Env :: [{string(), string()}]) -> {ok, client()}.
 start_test_client(Config, Env) ->
     DataDir = proplists:get_value(data_dir, Config),
-    Executable = filename:join([DataDir, "edb"]),
-    Args = ["dap"],
+    Script = filename:join([DataDir, "edb"]),
+    {Executable, Args} =
+        case os:type() of
+            {win32, _} ->
+                % Escripts are not directly executable on Windows; run
+                % them through the escript launcher instead.
+                Escript =
+                    case os:find_executable("escript") of
+                        false -> error(escript_not_found);
+                        Path -> Path
+                    end,
+                {Escript, [Script, "dap"]};
+            _ ->
+                {Script, ["dap"]}
+        end,
     edb_dap_test_client:start_link(Executable, Args, Env).
 
 -spec start_session_via_attach(Config, Node, Cookie, Cwd) -> {ok, client()} when

@@ -53,10 +53,17 @@ escript_executable(Config) ->
     DataDir = proplists:get_value(data_dir, Config),
     Escript = filename:join([DataDir, ?EDB]),
     ?assert(filelib:is_file(Escript), "Escript should exist"),
-    {ok, FileInfo} = file:read_file_info(Escript),
-    case FileInfo#file_info.mode of
-        Mode when is_integer(Mode) ->
-            ?assertEqual(8#111, Mode band 8#111, "Escript should be executable")
+    case os:type() of
+        {win32, _} ->
+            % No executable permission bits on Windows; the .bat launcher
+            % invokes the escript through escript.exe.
+            ok;
+        _ ->
+            {ok, FileInfo} = file:read_file_info(Escript),
+            case FileInfo#file_info.mode of
+                Mode when is_integer(Mode) ->
+                    ?assertEqual(8#111, Mode band 8#111, "Escript should be executable")
+            end
     end.
 
 escript_dap(Config) ->
