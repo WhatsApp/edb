@@ -1228,7 +1228,7 @@ try_ensure_module_loaded(VmModule) ->
         {ResponseRef, Err = {error, _}} -> Err;
         {'DOWN', MonRef, process, Pid, Reason} -> error({crashed_ensuring_loaded, Reason})
     after 5_000 ->
-        erlang:exit(Pid, kill),
+        erlang:exit_signal(Pid, kill),
         receive
             {'DOWN', MonRef, process, Pid, _Reason} -> ok
         end,

@@ -4018,7 +4018,7 @@ test_eval_reports_being_killed(Config) ->
     Opts = #{context => {Pid, 1}, max_term_size => 2048, timeout => 5_000},
 
     F = fun(_) ->
-        erlang:spawn(erlang, exit, [self(), go_home]),
+        erlang:spawn(erlang, exit_signal, [self(), go_home]),
         receive
             _ -> ok
         end

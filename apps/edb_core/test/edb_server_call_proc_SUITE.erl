@@ -157,7 +157,7 @@ ping_server_stop() ->
         undefined ->
             ok;
         Pid when is_pid(Pid) ->
-            erlang:exit(Pid, kill),
+            erlang:exit_signal(Pid, kill),
             receive
                 {'DOWN', MonitorRef, process, _, _} ->
                     ok

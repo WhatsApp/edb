@@ -107,7 +107,7 @@ safe_send_recv(Dest, Request, Receive, TimeoutMs) when is_atom(Dest), TimeoutMs 
                         {raise, Ref, Class, Reason, ST} ->
                             erlang:raise(Class, Reason, ST)
                     after TimeoutMs ->
-                        erlang:exit(Pid, kill),
+                        erlang:exit_signal(Pid, kill),
 
                         % Ensure that if we received a late response from Pid, it gets
                         % removed from the message queue, to avoid leaks.

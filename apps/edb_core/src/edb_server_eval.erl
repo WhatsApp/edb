@@ -59,7 +59,7 @@ eval(F, X, SourceNode, Timeout, Deps) ->
                     {'DOWNER', MonitorRef, process, Pid, ExitReason} ->
                         {{eval_error, {killed, ExitReason}}, false}
                 after Timeout ->
-                    erlang:exit(Pid, {timeout, MonitorRef}),
+                    erlang:exit_signal(Pid, {timeout, MonitorRef}),
                     receive
                         {'DOWN', MonitorRef, process, Pid, ExitReason} ->
                             case ExitReason of
