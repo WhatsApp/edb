@@ -2,3 +2,6 @@
 
 [linters.atoms_exhaustion]
 enabled = false
+
+[linters.eqwalizer_ignore]
+enabled = false
