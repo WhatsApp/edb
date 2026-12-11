@@ -62,12 +62,16 @@ jobs:
           name: edb-${{ matrix.os }}-otp-${{ matrix.otp-version }}.tar.gz
           path: edb-${{ matrix.os }}-otp-${{ matrix.otp-version }}.tar.gz
       - name: Cache Dialyzer PLTs
+        if: runner.os == 'Linux'
         uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
         with:
-          path: ~/.cache/rebar3/rebar3_*.plt
-          key: ${{ runner.os }}-dialyzer-${{ hashFiles(format('{0}{1}', github.workspace, '/rebar.config')) }}
-          restore-keys: |
-            ${{ runner.os }}-dialyzer-
-      # T198620072: Solve the existing Dialyzer issues, then enable this
-      # - name: Dialyzer
-      #   run: rebar3 dialyzer
+          path: |
+            ~/.cache/rebar3/rebar3_*_plt
+            _build/default/rebar3_*_plt
+          key: >-
+            ${{ format('{0}-{1}-dialyzer-otp{2}-rebar{3}-{4}',
+            matrix.os, runner.arch, matrix.otp-version, matrix.rebar3-version,
+            hashFiles('rebar.config', 'rebar.lock', 'apps/*/rebar.config', 'apps/*/src/*.app.src')) }}
+      - name: Dialyzer
+        if: runner.os == 'Linux'
+        run: rebar3 dialyzer
