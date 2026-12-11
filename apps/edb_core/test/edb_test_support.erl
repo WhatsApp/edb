@@ -345,7 +345,9 @@ gen_start_peer(CtConfig, NodeInfo, Opts) ->
                     host => NodeHost
                 }
         end,
-    {ok, Peer, _Node} = ?CT_PEER(PeerOpts1),
+    % TEMP-INVESTIGATION (drop before landing): time each spawn phase so a hung
+    % nested peer leaves a frozen timeline showing exactly which phase wedged.
+    {ok, Peer, _Node} = peer_phase(CtConfig, peer_start, fun() -> ?CT_PEER(PeerOpts1) end),
 
     case NodeInfo of
         no_dist ->
@@ -369,7 +371,13 @@ gen_start_peer(CtConfig, NodeInfo, Opts) ->
     erlang:put(?PROC_DICT_PEERS_KEY, StartedPeers#{Peer => NodeInfo}),
     case maps:get(copy_code_path, Opts, false) of
         true ->
-            ok = peer:call(Peer, code, add_pathsa, [code:get_path()], ?PEER_BOOTSTRAP_CALL_TIMEOUT_MS);
+            ok = peer_phase(
+                CtConfig,
+                add_pathsa,
+                fun() ->
+                    peer:call(Peer, code, add_pathsa, [code:get_path()], ?PEER_BOOTSTRAP_CALL_TIMEOUT_MS)
+                end
+            );
         false ->
             ok
     end,
@@ -382,14 +390,56 @@ gen_start_peer(CtConfig, NodeInfo, Opts) ->
             _ ->
                 CompileOpts0
         end,
-    Modules =
-        #{
-            Module => BeamFilePath
-         || ModuleSpec <- maps:get(modules, Opts, []),
-            {ok, Module, BeamFilePath} <- [compile_module(CtConfig, ModuleSpec, CompileOpts1)]
-        },
+    Modules = peer_phase(
+        CtConfig,
+        compile_modules,
+        fun() ->
+            #{
+                Module => BeamFilePath
+             || ModuleSpec <- maps:get(modules, Opts, []),
+                {ok, Module, BeamFilePath} <- [compile_module(CtConfig, ModuleSpec, CompileOpts1)]
+            }
+        end
+    ),
 
     {ok, Peer, SrcDir, Modules}.
+
+%% TEMP-INVESTIGATION (drop before landing): phase timing for the Windows
+%% nested-peer hang. Each phase of gen_start_peer logs begin/end/throw with
+%% elapsed ms to the shared marks file, so a hung spawn leaves a frozen
+%% timeline showing exactly which phase wedged (or threw after a timeout).
+-spec peer_phase(CtConfig, Name, Fun) -> Result when
+    CtConfig :: ct_suite:ct_config(),
+    Name :: atom(),
+    Fun :: fun(() -> Result).
+peer_phase(CtConfig, Name, Fun) ->
+    T0 = erlang:system_time(millisecond),
+    peer_phase_mark(CtConfig, {phase_begin, Name}),
+    try Fun() of
+        Res ->
+            peer_phase_mark(CtConfig, {phase_end, Name, erlang:system_time(millisecond) - T0}),
+            Res
+    catch
+        C:R:St ->
+            peer_phase_mark(CtConfig, {phase_threw, Name, C, R, erlang:system_time(millisecond) - T0}),
+            erlang:raise(C, R, St)
+    end.
+
+-spec peer_phase_mark(CtConfig, Step) -> ok when
+    CtConfig :: ct_suite:ct_config(),
+    Step :: term().
+peer_phase_mark(CtConfig, Step) ->
+    Case = proplists:get_value(testcase, CtConfig, unknown),
+    File = filename:join(
+        proplists:get_value(priv_dir, CtConfig),
+        "nested_peer_marks_" ++ atom_to_list(Case) ++ ".log"
+    ),
+    Line = io_lib:format("~p ~p node=~p~n", [erlang:system_time(millisecond), Step, node()]),
+    try file:write_file(File, Line, [append]) of
+        _ -> ok
+    catch
+        _:_ -> ok
+    end.
 
 -spec stop_peer(Peer) -> ok when
     Peer :: peer().
