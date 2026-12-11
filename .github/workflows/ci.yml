@@ -308,16 +308,16 @@ jobs:
       - name: Stress full attachment suite
         if: always()
         shell: pwsh
-        timeout-minutes: 30
+        timeout-minutes: 40
         run: |
           $pass = 0
           $fail = 0
-          for ($i = 1; $i -le 5; $i++) {
-            Write-Host "=== attachment suite iteration $i/5 ==="
+          for ($i = 1; $i -le 15; $i++) {
+            Write-Host "=== attachment suite iteration $i/15 ==="
             escript "$env:GITHUB_WORKSPACE\rebar3" ct --dir apps/edb_core/test --suite edb_attachment_SUITE
             if ($LASTEXITCODE -eq 0) { $pass++ } else { $fail++ }
           }
-          Write-Host "full suite: $pass passed, $fail failed out of 5"
+          Write-Host "full suite: $pass passed, $fail failed out of 15"
           if ($fail -gt 0) { exit 1 }
       - name: Save OTP build cache
         # Regular steps are skipped after a failure; always() banks the
