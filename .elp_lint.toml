@@ -5,3 +5,6 @@ enabled = false
 
 [linters.eqwalizer_ignore]
 enabled = false
+
+[linters.unused_callback]
+exclude_modules = ["edb_dap_reverse_request"]
