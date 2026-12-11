@@ -301,14 +301,6 @@ jobs:
           }
           Write-Host "150s budget: $pass passed, $fail failed out of 5"
           if ($fail -gt 0) { exit 1 }
-      - name: Upload Windows escript
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          # Fail if escriptize produced nothing; the default 'warn' would let
-          # a build that shipped nothing pass as green.
-          if-no-files-found: error
-          name: edb-windows-otp-master
-          path: _build/default/bin/edb
       - name: Save OTP build cache
         # Regular steps are skipped after a failure; always() banks the
         # (possibly partial) tree so the next run resumes incrementally.
