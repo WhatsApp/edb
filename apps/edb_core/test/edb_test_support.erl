@@ -25,6 +25,8 @@
 -export([start_peer_node/2, start_peer_no_dist/2, stop_peer/1, stop_all_peers/0]).
 -export([random_node/1, random_node/2]).
 -export([random_srcdir/1]).
+%% TEMP-INVESTIGATION (drop before landing).
+-export([report_peer_crash_dumps/0]).
 
 %% Event collection
 -export([start_event_collector/0, collected_events/0, stop_event_collector/0, event_collector_send_sync/0]).
@@ -347,7 +349,19 @@ gen_start_peer(CtConfig, NodeInfo, Opts) ->
         end,
     % TEMP-INVESTIGATION (drop before landing): time each spawn phase so a hung
     % nested peer leaves a frozen timeline showing exactly which phase wedged.
-    {ok, Peer, _Node} = peer_phase(CtConfig, peer_start, fun() -> ?CT_PEER(PeerOpts1) end),
+    {ok, Peer, _Node} =
+        try peer_phase(CtConfig, peer_start, fun() -> ?CT_PEER(PeerOpts1) end) of
+            Res ->
+                Res
+        catch
+            Class:Reason:Stack ->
+                % TEMP-INVESTIGATION (drop before landing): a spawn failure may
+                % mean the child VM crashed (segfault etc.) rather than merely
+                % failing to boot. test_server points each peer's crash dump at
+                % erl_crash_dump.<NodeName>; check for a fresh one.
+                peer_crash_report(CtConfig, crash_node_name(NodeInfo)),
+                erlang:raise(Class, Reason, Stack)
+        end,
 
     case NodeInfo of
         no_dist ->
@@ -440,6 +454,73 @@ peer_phase_mark(CtConfig, Step) ->
     catch
         _:_ -> ok
     end.
+
+%% TEMP-INVESTIGATION (drop before landing): dump-file name component for a
+%% peer (test_server names dumps erl_crash_dump.<NodeName>); unknown when the
+%% peer gets a generated name (no_dist or name => undefined).
+-spec crash_node_name(NodeInfo) -> string() | unknown when
+    NodeInfo :: no_dist | map().
+crash_node_name(#{node := Node}) when is_atom(Node) -> atom_to_list(Node);
+crash_node_name(_) -> unknown.
+
+%% TEMP-INVESTIGATION (drop before landing): check whether a peer whose spawn
+%% just failed actually crashed its VM (segfault etc.). Distinguishes a crash
+%% from a boot/dial-back failure.
+-spec peer_crash_report(CtConfig, NodeName) -> ok when
+    CtConfig :: ct_suite:ct_config(),
+    NodeName :: string() | unknown.
+peer_crash_report(CtConfig, unknown) ->
+    peer_phase_mark(CtConfig, {peer_crash_check, unknown_name});
+peer_crash_report(CtConfig, NodeName) ->
+    Report =
+        try test_server_sup:crash_dump_dir() of
+            Dir ->
+                File = filename:join(Dir, "erl_crash_dump." ++ NodeName),
+                case filelib:is_regular(File) of
+                    true ->
+                        Size = filelib:file_size(File),
+                        io_lib:format("DUMP PRESENT ~s size=~p slogan=~100p", [
+                            File, Size, read_slogan(File)
+                        ]);
+                    false ->
+                        io_lib:format("no dump file ~s", [File])
+                end
+        catch
+            C:R -> io_lib:format("crash dir lookup failed (~p:~p)", [C, R])
+        end,
+    peer_phase_mark(CtConfig, {peer_crash_check, NodeName, Report}).
+
+%% TEMP-INVESTIGATION (drop before landing): read the Slogan line (crash
+%% reason) from the head of a crash dump without loading the whole file.
+-spec read_slogan(File) -> Lines when
+    File :: file:name_all(),
+    Lines :: [{ok, string()} | {error, term()} | {open_failed, term()} | {read_failed, term(), term()}].
+read_slogan(File) ->
+    try file:open(File, [read, raw, {read_ahead, 2048}]) of
+        {ok, Fd} ->
+            Lines = [file:read_line(Fd) || _ <- [1, 2, 3]],
+            _ = file:close(Fd),
+            [L || {ok, L} <- Lines];
+        {error, Reason} ->
+            {open_failed, Reason}
+    catch
+        C:R -> {read_failed, C, R}
+    end.
+
+%% TEMP-INVESTIGATION (drop before landing): report any peer crash dumps in
+%% the CT crash dir. Catches peers that crash mid-test (after a successful
+%% spawn), which the spawn-time check above cannot see.
+-spec report_peer_crash_dumps() -> ok.
+report_peer_crash_dumps() ->
+    try test_server_sup:crash_dump_dir() of
+        Dir ->
+            Dumps = filelib:wildcard(filename:join(Dir, "erl_crash_dump.*")),
+            Short = [{filename:basename(F), filelib:file_size(F)} || F <- Dumps],
+            ct:pal("peer crash dumps in ~s: ~p", [Dir, Short])
+    catch
+        C:R -> ct:pal("peer crash dump check skipped (~p:~p)", [C, R])
+    end,
+    ok.
 
 -spec stop_peer(Peer) -> ok when
     Peer :: peer().

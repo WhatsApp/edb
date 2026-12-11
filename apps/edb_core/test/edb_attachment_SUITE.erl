@@ -176,6 +176,9 @@ end_per_testcase(_TestCase, Config) ->
     % TEMP-INVESTIGATION (drop before landing): dump the milestone timeline
     % (if any) so a hung test still leaves evidence of how far it got.
     dump_marks(Config),
+    % TEMP-INVESTIGATION (drop before landing): report peer crash dumps to
+    % distinguish VM crashes from boot/dial-back failures.
+    ok = edb_test_support:report_peer_crash_dumps(),
     ok = edb_test_support:stop_event_collector(),
     ok = edb_test_support:stop_all_peers(),
     ok.
