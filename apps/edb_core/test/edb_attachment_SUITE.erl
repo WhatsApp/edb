@@ -1369,7 +1369,11 @@ mark(Config, Step) ->
     end.
 
 dump_marks(Config) ->
-    case file:read_file(marks_file(Config)) of
+    % TEMP-INVESTIGATION (drop before landing): unconditional breadcrumb to
+    % prove the dump path runs and what it sees (file derivation is suspect).
+    File = marks_file(Config),
+    ct:pal("marks check file=~s exists=~p cwd=~s", [File, filelib:is_regular(File), file:get_cwd()]),
+    case file:read_file(File) of
         {ok, Bin} -> ct:pal("marks timeline for ~p:~n~s", [proplists:get_value(testcase, Config), Bin]);
         {error, _} -> ok
     end.
