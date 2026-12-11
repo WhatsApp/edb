@@ -90,9 +90,16 @@
 
 %% erlfmt:ignore
 suite() ->
+    % TEMP-INVESTIGATION (drop before landing): allow overriding the timetrap
+    % via env so CI can stress the nested-peer test under different budgets.
+    Secs =
+        case os:getenv("EDB_ATTACHMENT_TIMETRAP_SECS") of
+            false -> 90;
+            Str -> list_to_integer(Str)
+        end,
     [
         % @fb-only: {appatic, #{enable_autoclean => true}},
-        {timetrap, {seconds, 90}}
+        {timetrap, {seconds, Secs}}
     ].
 
 all() ->
@@ -165,7 +172,10 @@ groups() ->
 init_per_testcase(_TestCase, Config0) ->
     Config1 = edb_test_support:start_debugger_node(Config0),
     Config1.
-end_per_testcase(_TestCase, _Config) ->
+end_per_testcase(_TestCase, Config) ->
+    % TEMP-INVESTIGATION (drop before landing): dump the milestone timeline
+    % (if any) so a hung test still leaves evidence of how far it got.
+    dump_marks(Config),
     ok = edb_test_support:stop_event_collector(),
     ok = edb_test_support:stop_all_peers(),
     ok.
@@ -460,7 +470,7 @@ test_attach_changes_node_in_focus(Config) ->
         % Wait for the reverse attach event from the first node
         {ok, Node1} = wait_reverse_attach_event(Subscription, Ref),
 
-        ok = edb:add_breakpoint(test_mod, 10),
+        ok = edb:add_breakpoint(test_mod, 18), % TEMP-INVESTIGATION: test source gained lines
 
         Receiver = self(),
         _TestPid = erlang:spawn(fun() ->
@@ -812,7 +822,7 @@ test_reverse_attach_additional_node_sends_event(Config) ->
         % Wait for the reverse attach event from the first node
         {ok, Node1} = wait_reverse_attach_event(Subscription, Ref),
 
-        ok = edb:add_breakpoint(test_mod, 10),
+        ok = edb:add_breakpoint(test_mod, 18), % TEMP-INVESTIGATION: test source gained lines
 
         Receiver = self(),
         _TestPid = erlang:spawn(fun() ->
@@ -848,6 +858,8 @@ test_reverse_attach_without_instrument_erl_aflags_on_attach(Config) ->
 
         % Subscribe to debugger events to receive reverse attach results
         {ok, Subscription} = edb:subscribe(),
+        % TEMP-INVESTIGATION (drop before landing)
+        mark(Config, reverse_attached_init),
 
         % Start the first peer node and execute the injected code to trigger reverse attach
         {ok, #{peer := Peer1, node := Node1, cookie := _Cookie, modules := #{test_mod := _}}} = edb_test_support:start_peer_node(
@@ -860,6 +872,8 @@ test_reverse_attach_without_instrument_erl_aflags_on_attach(Config) ->
 
         % Wait for the reverse attach event from the first node
         {ok, Node1} = wait_reverse_attach_event(Subscription, Ref),
+        % TEMP-INVESTIGATION (drop before landing)
+        mark(Config, peer1_attached),
 
         % Manually inject the code to the first node
         EscapedInjectedCode = re:replace(InjectedCode, ~"[\s'\"]", ~"\\\\&", [global]),
@@ -867,7 +881,7 @@ test_reverse_attach_without_instrument_erl_aflags_on_attach(Config) ->
             "ERL_AFLAGS", io_lib:format("-eval ~s", [EscapedInjectedCode])
         ]),
 
-        ok = edb:add_breakpoint(test_mod, 10),
+        ok = edb:add_breakpoint(test_mod, 18), % TEMP-INVESTIGATION: test source gained lines
 
         Receiver = self(),
         _TestPid = erlang:spawn(fun() ->
@@ -876,6 +890,8 @@ test_reverse_attach_without_instrument_erl_aflags_on_attach(Config) ->
 
         {ok, resumed} = edb:continue(),
         {ok, paused} = edb:wait(),
+        % TEMP-INVESTIGATION (drop before landing)
+        mark(Config, paused_at_breakpoint),
 
         SecondNode =
             receive
@@ -883,9 +899,13 @@ test_reverse_attach_without_instrument_erl_aflags_on_attach(Config) ->
             after 5000 ->
                 error(timeout_waiting_for_node)
             end,
+        % TEMP-INVESTIGATION (drop before landing)
+        mark(Config, {node_created, SecondNode}),
 
         % Wait for the node_attached event for the second node
         {ok, SecondNode} = wait_reverse_attach_event(Subscription, Ref),
+        % TEMP-INVESTIGATION (drop before landing)
+        mark(Config, peer2_attached),
 
         {ok, resumed} = edb:continue(),
 
@@ -917,7 +937,7 @@ test_reverse_attach_fails_when_instrument_erl_aflags_on_attach_false(Config) ->
         % Wait for the reverse attach event from the first node
         {ok, Node1} = wait_reverse_attach_event(Subscription, Ref),
 
-        ok = edb:add_breakpoint(test_mod, 10),
+        ok = edb:add_breakpoint(test_mod, 18), % TEMP-INVESTIGATION: test source gained lines
 
         Receiver = self(),
         _TestPid = erlang:spawn(fun() ->
@@ -967,8 +987,8 @@ test_reverse_attach_second_node_goes_down(Config) ->
         {ok, Node1} = wait_reverse_attach_event(Subscription, Ref),
         ?assertEqual(#{Node1 => []}, edb:nodes()),
 
-        ok = edb:add_breakpoint(test_mod, 10),
-        ok = edb:add_breakpoint(test_mod, 11),
+        ok = edb:add_breakpoint(test_mod, 18), % TEMP-INVESTIGATION: test source gained lines
+        ok = edb:add_breakpoint(test_mod, 19), % TEMP-INVESTIGATION: test source gained lines
 
         % Spawn test to create second node
         Receiver = self(),
@@ -1022,7 +1042,7 @@ test_reverse_attach_original_node_goes_down_second_remains(Config) ->
         {ok, Node1} = wait_reverse_attach_event(Subscription, Ref),
         ?assertEqual(#{Node1 => []}, edb:nodes()),
 
-        ok = edb:add_breakpoint(test_mod, 10),
+        ok = edb:add_breakpoint(test_mod, 18), % TEMP-INVESTIGATION: test source gained lines
 
         Receiver = self(),
         _TestPid = erlang:spawn(fun() ->
@@ -1284,18 +1304,31 @@ stop_distribution() ->
     ok = net_kernel:stop().
 
 -spec create_test_source_that_spawns_node() -> string().
+% TEMP-INVESTIGATION (drop before landing): test_fun below logs a timestamped
+% timeline to a file shared by all peers (same runner filesystem), including
+% the ERL_AFLAGS it inherits (decisive for whether Peer2 picks up the
+% manually-injected eval). Line numbers shifted vs. the original; the
+% breakpoint in the tests using this source was moved accordingly (L10->L18).
 create_test_source_that_spawns_node() ->
     "-module(test_mod).                                  %L01\n"
     "-export([test_fun/2]).                              %L02\n"
     "test_fun(Receiver, Config) ->                       %L03\n"
-    "     {ok, #{node := Node2, peer := Peer2}} =        %L04\n"
-    "        edb_test_support:start_peer_node(           %L05\n"
-    "           Config,                                  %L06\n"
-    "           #{copy_code_path => true}                %L07\n"
-    "        ),                                          %L08\n"
-    "      Receiver ! {node_created, Node2},             %L09\n"
-    "      ok = edb_test_support:stop_peer(Peer2),       %L10\n"
-    "     ok.                                            %L11\n".
+    "     Log = filename:join(proplists:get_value(priv_dir, Config), %L04\n"
+    "        \"nested_peer_marks_\" ++ atom_to_list(proplists:get_value(testcase, Config, unknown)) ++ \".log\"), %L05\n"
+    "     file:write_file(Log, io_lib:format(\"~p test_fun_enter node=~p erl_aflags=~100p~n\", %L06\n"
+    "        [erlang:system_time(millisecond), node(), os:getenv(\"ERL_AFLAGS\", \"\")]), [append]), %L07\n"
+    "     file:write_file(Log, io_lib:format(\"~p spawning_peer2~n\", %L08\n"
+    "        [erlang:system_time(millisecond)]), [append]), %L09\n"
+    "     {ok, #{node := Node2, peer := Peer2}} =        %L10\n"
+    "        edb_test_support:start_peer_node(           %L11\n"
+    "           Config,                                  %L12\n"
+    "           #{copy_code_path => true}                %L13\n"
+    "        ),                                          %L14\n"
+    "      file:write_file(Log, io_lib:format(\"~p peer2_up node=~p~n\", %L15\n"
+    "         [erlang:system_time(millisecond), Node2]), [append]), %L16\n"
+    "      Receiver ! {node_created, Node2},             %L17\n"
+    "      ok = edb_test_support:stop_peer(Peer2),       %L18\n"
+    "     ok.                                            %L19\n".
 
 -spec wait_reverse_attach_event(Subscription :: edb:event_subscription(), Ref :: reference()) ->
     {ok, node()} | timeout | {error, node(), {bootstrap_failed, edb:bootstrap_failure()}}.
@@ -1310,4 +1343,30 @@ wait_reverse_attach_event(Subscription, Ref) ->
         {edb_event, Subscription, {reverse_attach, Ref, Unexpected}} ->
             error({unexpected_reverse_attach, Unexpected})
     after 10_000 -> timeout
+    end.
+
+%% TEMP-INVESTIGATION (drop before landing): milestone timeline for the Windows
+%% nested-peer flake. Every peer shares the runner filesystem, so all of them
+%% append timestamped lines (wall clock: monotonic clocks differ per VM) to one
+%% file; end_per_testcase dumps it into the CT log, so even a timetrapped test
+%% leaves a timeline of how far it got.
+marks_file(Config) ->
+    Case = proplists:get_value(testcase, Config, unknown),
+    filename:join(
+        proplists:get_value(priv_dir, Config),
+        "nested_peer_marks_" ++ atom_to_list(Case) ++ ".log"
+    ).
+
+mark(Config, Step) ->
+    Line = io_lib:format("~p ~p node=~p~n", [erlang:system_time(millisecond), Step, node()]),
+    try file:write_file(marks_file(Config), Line, [append]) of
+        _ -> ok
+    catch
+        _:_ -> ok
+    end.
+
+dump_marks(Config) ->
+    case file:read_file(marks_file(Config)) of
+        {ok, Bin} -> ct:pal("marks timeline for ~p:~n~s", [proplists:get_value(testcase, Config), Bin]);
+        {error, _} -> ok
     end.

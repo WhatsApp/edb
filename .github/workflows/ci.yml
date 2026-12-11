@@ -264,6 +264,43 @@ jobs:
         shell: pwsh
         timeout-minutes: 60
         run: escript "$env:GITHUB_WORKSPACE\rebar3" ct
+      # TEMP-INVESTIGATION (drop before landing): stress the flaky nested-peer
+      # reverse-attach test in a loop. Loop 1 reproduces the 90s-timetrap flake;
+      # loop 2 shows a larger budget absorbs it. Both run even if the main
+      # suite failed; per-iteration timelines land in the CT log via
+      # end_per_testcase.
+      - name: Stress nested reverse-attach (90s budget)
+        if: always()
+        shell: pwsh
+        timeout-minutes: 30
+        env:
+          EDB_ATTACHMENT_TIMETRAP_SECS: '90'
+        run: |
+          $pass = 0
+          $fail = 0
+          for ($i = 1; $i -le 10; $i++) {
+            Write-Host "=== iteration $i/10 (90s budget) ==="
+            escript "$env:GITHUB_WORKSPACE\rebar3" ct --dir apps/edb_core/test --suite edb_attachment_SUITE --case test_reverse_attach_without_instrument_erl_aflags_on_attach
+            if ($LASTEXITCODE -eq 0) { $pass++ } else { $fail++ }
+          }
+          Write-Host "90s budget: $pass passed, $fail failed out of 10"
+          if ($fail -gt 0) { exit 1 }
+      - name: Stress nested reverse-attach (150s budget)
+        if: always()
+        shell: pwsh
+        timeout-minutes: 25
+        env:
+          EDB_ATTACHMENT_TIMETRAP_SECS: '150'
+        run: |
+          $pass = 0
+          $fail = 0
+          for ($i = 1; $i -le 5; $i++) {
+            Write-Host "=== iteration $i/5 (150s budget) ==="
+            escript "$env:GITHUB_WORKSPACE\rebar3" ct --dir apps/edb_core/test --suite edb_attachment_SUITE --case test_reverse_attach_without_instrument_erl_aflags_on_attach
+            if ($LASTEXITCODE -eq 0) { $pass++ } else { $fail++ }
+          }
+          Write-Host "150s budget: $pass passed, $fail failed out of 5"
+          if ($fail -gt 0) { exit 1 }
       - name: Upload Windows escript
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
