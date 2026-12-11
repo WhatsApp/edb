@@ -195,7 +195,7 @@ random_node_name(Prefix) ->
     Dir :: binary().
 random_srcdir(CtConfig) ->
     PrivDir = proplists:get_value(priv_dir, CtConfig),
-    UniqName = lists:concat([os:getpid(), "-", erlang:unique_integer([positive])]),
+    UniqName = binary_to_list(binary:encode_hex(crypto:strong_rand_bytes(12), lowercase)),
     WorkDir = filename:join(PrivDir, UniqName),
     SrcDir = filename:join(WorkDir, "src"),
     ok = file:make_dir(WorkDir),
