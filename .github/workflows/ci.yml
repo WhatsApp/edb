@@ -301,6 +301,24 @@ jobs:
           }
           Write-Host "150s budget: $pass passed, $fail failed out of 5"
           if ($fail -gt 0) { exit 1 }
+      # TEMP-INVESTIGATION (drop before landing): the single-case loop cannot
+      # reproduce flakes that need suite context (prior peers, port pressure
+      # after dozens of peer boots). Loop the whole attachment suite instead;
+      # the milestone timelines land in the CT log via end_per_testcase.
+      - name: Stress full attachment suite
+        if: always()
+        shell: pwsh
+        timeout-minutes: 30
+        run: |
+          $pass = 0
+          $fail = 0
+          for ($i = 1; $i -le 5; $i++) {
+            Write-Host "=== attachment suite iteration $i/5 ==="
+            escript "$env:GITHUB_WORKSPACE\rebar3" ct --dir apps/edb_core/test --suite edb_attachment_SUITE
+            if ($LASTEXITCODE -eq 0) { $pass++ } else { $fail++ }
+          }
+          Write-Host "full suite: $pass passed, $fail failed out of 5"
+          if ($fail -gt 0) { exit 1 }
       - name: Save OTP build cache
         # Regular steps are skipped after a failure; always() banks the
         # (possibly partial) tree so the next run resumes incrementally.
