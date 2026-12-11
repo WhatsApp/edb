@@ -38,7 +38,7 @@ all() ->
 %% TEST CASES
 %%--------------------------------------------------------------------
 
-test_validate(_Config) ->
+test_validate(Config) ->
     Minimal = #{
         runInTerminal => #{
             args => [~"foo"],
@@ -183,9 +183,10 @@ test_validate(_Config) ->
     ),
 
     %% Error: both run and runInTerminal
+    Cwd = edb_test_support:random_srcdir(Config),
     BothPresent = #{
-        run => #{cwd => ~"/tmp", args => [~"erl"]},
-        runInTerminal => #{cwd => ~"/tmp", args => [~"erl"]},
+        run => #{cwd => Cwd, args => [~"erl"]},
+        runInTerminal => #{cwd => Cwd, args => [~"erl"]},
         config => #{nameDomain => ~"shortnames"}
     },
     ?assertEqual(

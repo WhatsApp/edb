@@ -76,7 +76,7 @@ end_per_testcase(_TestCase, _Config) ->
 test_run_in_terminal_requires_client_support(Config) ->
     % Common "launch" args for "runInTerminal"
     LaunchArgs = #{
-        runInTerminal => #{cwd => ~"/tmp/blah", args => [~"erl"]},
+        runInTerminal => #{cwd => edb_test_support:random_srcdir(Config), args => [~"erl"]},
         config => #{nameDomain => shortnames}
     },
 
@@ -108,10 +108,11 @@ test_passes_run_in_terminal_stuff_to_client(Config) ->
         supportsArgsCanBeInterpretedByShell => true
     }),
 
+    Cwd = edb_test_support:random_srcdir(Config),
     RunInTerminal = #{
         kind => external,
         title => ~"My debugging session",
-        cwd => ~"/tmp/blah",
+        cwd => Cwd,
         args => [~"erl"],
         env => #{
             ~"MY_VAR" => ~"my_value",
@@ -143,7 +144,7 @@ test_passes_run_in_terminal_stuff_to_client(Config) ->
         #{
             kind := ~"external",
             title := ~"My debugging session",
-            cwd := ~"/tmp/blah",
+            cwd := Cwd,
             args := [~"erl"],
             env := #{
                 'MY_VAR' := ~"my_value",
@@ -167,8 +168,9 @@ test_respects_whatever_was_given_in_erl_zflags_env(Config) ->
         supportsRunInTerminalRequest => true
     }),
 
+    Cwd = edb_test_support:random_srcdir(Config),
     RunInTerminal = #{
-        cwd => ~"/tmp/blah",
+        cwd => Cwd,
         args => [~"erl"],
         env => #{
             ~"ERL_AFLAGS" => ~"+foo -bar baz"
@@ -187,7 +189,7 @@ test_respects_whatever_was_given_in_erl_zflags_env(Config) ->
 
     ?assertMatch(
         #{
-            cwd := ~"/tmp/blah",
+            cwd := Cwd,
             args := [~"erl"],
             env := #{
                 'ERL_AFLAGS' := ~"+D +foo -bar baz",
@@ -202,7 +204,7 @@ test_checks_client_supports_argsCanBeInterpretedByShell(Config) ->
     % Common "launch" args for "runInTerminal"
     LaunchArgsWithArgsCanBeInterpretedByShell = #{
         runInTerminal => #{
-            cwd => ~"/tmp/blah",
+            cwd => edb_test_support:random_srcdir(Config),
             args => [~"erl", ~"--foo=$FOO_VAL"],
             argsCanBeInterpretedByShell => true
         },
@@ -230,7 +232,7 @@ test_can_inject_code_automatically(Config) ->
     % Send "launch" request, and wait for "runInTerminal" request
     #{success := true} = edb_dap_test_client:launch(Client, #{
         runInTerminal => #{
-            cwd => ~"/tmp/blah",
+            cwd => edb_test_support:random_srcdir(Config),
             args => [~"erl"]
         },
         config => #{
@@ -268,7 +270,7 @@ test_can_return_the_code_to_inject_in_an_env_var(Config) ->
     % Send "launch" request, and wait for "runInTerminal" request
     #{success := true} = edb_dap_test_client:launch(Client, #{
         runInTerminal => #{
-            cwd => ~"/tmp/blah",
+            cwd => edb_test_support:random_srcdir(Config),
             args => [~"erl"]
         },
         config => #{
@@ -307,7 +309,7 @@ test_it_honors_the_timeout(Config) ->
     % Send "launch" request, and wait for "runInTerminal" request
     #{success := true} = edb_dap_test_client:launch(Client, #{
         runInTerminal => #{
-            cwd => ~"/tmp/blah",
+            cwd => edb_test_support:random_srcdir(Config),
             args => [~"erl"]
         },
         config => #{
@@ -338,7 +340,7 @@ test_run_command_not_found(Config) ->
         body := #{error := #{id := ?ERROR_PRECONDITION_VIOLATION, format := ActualFormat}}
     } = edb_dap_test_client:launch(Client, #{
         run => #{
-            cwd => ~"/tmp",
+            cwd => edb_test_support:random_srcdir(Config),
             args => [NonExistentCmd]
         },
         config => #{
@@ -365,7 +367,7 @@ test_run_process_exits_before_attach(Config) ->
 
     #{success := true} = edb_dap_test_client:launch(Client, #{
         run => #{
-            cwd => ~"/tmp",
+            cwd => edb_test_support:random_srcdir(Config),
             args => [False]
         },
         config => #{
@@ -411,7 +413,7 @@ test_run_honors_timeout(Config) ->
     % Launch a non-Erlang process that will never connect back
     #{success := true} = edb_dap_test_client:launch(Client, #{
         run => #{
-            cwd => ~"/tmp",
+            cwd => edb_test_support:random_srcdir(Config),
             args => [Sleep, ~"60"]
         },
         config => #{

@@ -52,7 +52,7 @@ test_set_breakpoints_with_custom_dap_language(Config) ->
 
     % Set breakpoints on synthetic source bar.erl
     Response = edb_dap_test_client:set_breakpoints(Client, #{
-        source => #{path => ~"/tmp/bar.erl"},
+        source => #{path => ~"bar.erl"},
         breakpoints => [#{line => Line} || Line <- [5, 6, 7, 14]]
     }),
     % Assert user-visible results. Line 5 is in both modules, 6 only in foo1,
@@ -107,7 +107,7 @@ test_set_breakpoints_when_source_maps_to_no_modules(Config) ->
     {ok, Client, #{}} = start_session_with_custom_dap_language(Config),
 
     Response = edb_dap_test_client:set_breakpoints(Client, #{
-        source => #{path => ~"/tmp/unknown.erl"},
+        source => #{path => ~"unknown.erl"},
         breakpoints => [#{line => Line} || Line <- [3, 5]]
     }),
     ?assertMatch(
