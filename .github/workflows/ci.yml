@@ -306,45 +306,195 @@ jobs:
       # after dozens of peer boots). Loop the whole attachment suite instead;
       # the milestone timelines land in the CT log via end_per_testcase.
       # TEMP-INVESTIGATION (drop before landing): per-iteration runner-health
-      # snapshot (new shell between iterations, outside the test path: zero
-      # timing interference). The 50x run showed spawn timeouts snowballing
-      # until the runner died; these numbers say WHAT accumulates (leaked
-      # beam.smp processes, TIME_WAIT sockets, stale epmd registrations).
-      # Fail fast: stopping at the first red iteration keeps the runner
-      # alive so the failure-only CT-log upload actually fires.
-      - name: Stress full attachment suite
+      # snapshot (outside the test path: zero timing interference). The 50x
+      # runs snowballed from one hung spawn into spawn-timeout spirals and
+      # then the runner died twice, once with no logs at all. So: archive
+      # each test phase's CT logs aside and upload them immediately — a
+      # dead runner can only eat the phase in flight. The full-suite stress
+      # itself runs as 5 chunks x 10 iterations with a 60s sleep between
+      # iterations: the sleep differentially tests TIME_WAIT/socket
+      # exhaustion (drains between iterations) vs process/epmd leaks (keeps
+      # rising, visible in the probes). Fail fast per chunk so a red
+      # iteration stops before a spiral can kill the runner.
+      - name: Archive main-test logs
         if: always()
         shell: pwsh
-        timeout-minutes: 120
         run: |
-          $pass = 0
-          $fail = 0
-          for ($i = 1; $i -le 50; $i++) {
-            Write-Host "=== attachment suite iteration $i/50 ==="
-            try {
-              $beams = @(Get-Process beam.smp -ErrorAction Stop).Count
-            } catch { $beams = 0 }
-            try {
-              $conns = @(Get-NetTCPConnection -ErrorAction Stop)
-              $tw = @($conns | Where-Object State -eq 'TimeWait').Count
-              Write-Host "pre-iteration health: beam.smp=$beams tcp_total=$($conns.Count) timewait=$tw"
-            } catch { Write-Host "pre-iteration health: beam.smp=$beams tcp=unavailable" }
-            try { Write-Host ((& epmd -names 2>&1) -join "`n") } catch { Write-Host "epmd -names failed" }
-            escript "$env:GITHUB_WORKSPACE\rebar3" ct --dir apps/edb_core/test --suite edb_attachment_SUITE
-            if ($LASTEXITCODE -eq 0) { $pass++ } else { $fail++; Write-Host "iteration $i FAILED, failing fast to preserve evidence"; exit 1 }
-          }
-          Write-Host "full suite: $pass passed, $fail failed out of 50"
-      # CT logs (HTML timelines plus any erl_crash_dump.* files, which
-      # test_server points at the CT log dir) for forensics. Failure-only:
-      # green runs need no post-mortem and the stressed loops make the
-      # directory large.
-      - name: Upload CT logs
+          New-Item -ItemType Directory -Force logs/main | Out-Null
+          Get-ChildItem _build/test/logs -Directory -Filter "ct_run.*" -ErrorAction SilentlyContinue | Move-Item -Destination logs/main/ -ErrorAction SilentlyContinue
+      - name: Upload main-test logs
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: windows-ct-logs
-          path: _build/test/logs
+          name: windows-ct-logs-main
+          path: logs/main
           retention-days: 7
+          if-no-files-found: warn
+      - name: Stress full attachment suite (chunk 1/5)
+        if: always()
+        shell: pwsh
+        timeout-minutes: 45
+        run: |
+          $chunkFailed = $false
+          try {
+            for ($i = 1; $i -le 10; $i++) {
+              Write-Host "=== chunk 1 iteration $i/10 ==="
+              try { $beams = @(Get-Process beam.smp -ErrorAction Stop).Count } catch { $beams = 0 }
+              try {
+                $conns = @(Get-NetTCPConnection -ErrorAction Stop)
+                $tw = @($conns | Where-Object State -eq 'TimeWait').Count
+                Write-Host "pre-iteration health: beam.smp=$beams tcp_total=$($conns.Count) timewait=$tw"
+              } catch { Write-Host "pre-iteration health: beam.smp=$beams tcp=unavailable" }
+              try { $epmd = @(& epmd -names 2>&1); Write-Host "epmd_lines=$($epmd.Count)"; $epmd | Select-Object -First 5 | ForEach-Object { Write-Host "epmd: $_" } } catch { Write-Host "epmd -names failed" }
+              escript "$env:GITHUB_WORKSPACE\rebar3" ct --dir apps/edb_core/test --suite edb_attachment_SUITE
+              if ($LASTEXITCODE -ne 0) { Write-Host "chunk 1 iteration $i FAILED, failing fast"; $chunkFailed = $true; break }
+              Start-Sleep -Seconds 60
+            }
+          } finally {
+            New-Item -ItemType Directory -Force logs/chunk1 | Out-Null
+            Get-ChildItem _build/test/logs -Directory -Filter "ct_run.*" -ErrorAction SilentlyContinue | Move-Item -Destination logs/chunk1/ -ErrorAction SilentlyContinue
+          }
+          if ($chunkFailed) { exit 1 }
+      - name: Upload chunk 1 logs
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: windows-ct-logs-chunk1
+          path: logs/chunk1
+          retention-days: 7
+          if-no-files-found: warn
+      - name: Stress full attachment suite (chunk 2/5)
+        if: always()
+        shell: pwsh
+        timeout-minutes: 45
+        run: |
+          $chunkFailed = $false
+          try {
+            for ($i = 1; $i -le 10; $i++) {
+              Write-Host "=== chunk 2 iteration $i/10 ==="
+              try { $beams = @(Get-Process beam.smp -ErrorAction Stop).Count } catch { $beams = 0 }
+              try {
+                $conns = @(Get-NetTCPConnection -ErrorAction Stop)
+                $tw = @($conns | Where-Object State -eq 'TimeWait').Count
+                Write-Host "pre-iteration health: beam.smp=$beams tcp_total=$($conns.Count) timewait=$tw"
+              } catch { Write-Host "pre-iteration health: beam.smp=$beams tcp=unavailable" }
+              try { $epmd = @(& epmd -names 2>&1); Write-Host "epmd_lines=$($epmd.Count)"; $epmd | Select-Object -First 5 | ForEach-Object { Write-Host "epmd: $_" } } catch { Write-Host "epmd -names failed" }
+              escript "$env:GITHUB_WORKSPACE\rebar3" ct --dir apps/edb_core/test --suite edb_attachment_SUITE
+              if ($LASTEXITCODE -ne 0) { Write-Host "chunk 2 iteration $i FAILED, failing fast"; $chunkFailed = $true; break }
+              Start-Sleep -Seconds 60
+            }
+          } finally {
+            New-Item -ItemType Directory -Force logs/chunk2 | Out-Null
+            Get-ChildItem _build/test/logs -Directory -Filter "ct_run.*" -ErrorAction SilentlyContinue | Move-Item -Destination logs/chunk2/ -ErrorAction SilentlyContinue
+          }
+          if ($chunkFailed) { exit 1 }
+      - name: Upload chunk 2 logs
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: windows-ct-logs-chunk2
+          path: logs/chunk2
+          retention-days: 7
+          if-no-files-found: warn
+      - name: Stress full attachment suite (chunk 3/5)
+        if: always()
+        shell: pwsh
+        timeout-minutes: 45
+        run: |
+          $chunkFailed = $false
+          try {
+            for ($i = 1; $i -le 10; $i++) {
+              Write-Host "=== chunk 3 iteration $i/10 ==="
+              try { $beams = @(Get-Process beam.smp -ErrorAction Stop).Count } catch { $beams = 0 }
+              try {
+                $conns = @(Get-NetTCPConnection -ErrorAction Stop)
+                $tw = @($conns | Where-Object State -eq 'TimeWait').Count
+                Write-Host "pre-iteration health: beam.smp=$beams tcp_total=$($conns.Count) timewait=$tw"
+              } catch { Write-Host "pre-iteration health: beam.smp=$beams tcp=unavailable" }
+              try { $epmd = @(& epmd -names 2>&1); Write-Host "epmd_lines=$($epmd.Count)"; $epmd | Select-Object -First 5 | ForEach-Object { Write-Host "epmd: $_" } } catch { Write-Host "epmd -names failed" }
+              escript "$env:GITHUB_WORKSPACE\rebar3" ct --dir apps/edb_core/test --suite edb_attachment_SUITE
+              if ($LASTEXITCODE -ne 0) { Write-Host "chunk 3 iteration $i FAILED, failing fast"; $chunkFailed = $true; break }
+              Start-Sleep -Seconds 60
+            }
+          } finally {
+            New-Item -ItemType Directory -Force logs/chunk3 | Out-Null
+            Get-ChildItem _build/test/logs -Directory -Filter "ct_run.*" -ErrorAction SilentlyContinue | Move-Item -Destination logs/chunk3/ -ErrorAction SilentlyContinue
+          }
+          if ($chunkFailed) { exit 1 }
+      - name: Upload chunk 3 logs
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: windows-ct-logs-chunk3
+          path: logs/chunk3
+          retention-days: 7
+          if-no-files-found: warn
+      - name: Stress full attachment suite (chunk 4/5)
+        if: always()
+        shell: pwsh
+        timeout-minutes: 45
+        run: |
+          $chunkFailed = $false
+          try {
+            for ($i = 1; $i -le 10; $i++) {
+              Write-Host "=== chunk 4 iteration $i/10 ==="
+              try { $beams = @(Get-Process beam.smp -ErrorAction Stop).Count } catch { $beams = 0 }
+              try {
+                $conns = @(Get-NetTCPConnection -ErrorAction Stop)
+                $tw = @($conns | Where-Object State -eq 'TimeWait').Count
+                Write-Host "pre-iteration health: beam.smp=$beams tcp_total=$($conns.Count) timewait=$tw"
+              } catch { Write-Host "pre-iteration health: beam.smp=$beams tcp=unavailable" }
+              try { $epmd = @(& epmd -names 2>&1); Write-Host "epmd_lines=$($epmd.Count)"; $epmd | Select-Object -First 5 | ForEach-Object { Write-Host "epmd: $_" } } catch { Write-Host "epmd -names failed" }
+              escript "$env:GITHUB_WORKSPACE\rebar3" ct --dir apps/edb_core/test --suite edb_attachment_SUITE
+              if ($LASTEXITCODE -ne 0) { Write-Host "chunk 4 iteration $i FAILED, failing fast"; $chunkFailed = $true; break }
+              Start-Sleep -Seconds 60
+            }
+          } finally {
+            New-Item -ItemType Directory -Force logs/chunk4 | Out-Null
+            Get-ChildItem _build/test/logs -Directory -Filter "ct_run.*" -ErrorAction SilentlyContinue | Move-Item -Destination logs/chunk4/ -ErrorAction SilentlyContinue
+          }
+          if ($chunkFailed) { exit 1 }
+      - name: Upload chunk 4 logs
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: windows-ct-logs-chunk4
+          path: logs/chunk4
+          retention-days: 7
+          if-no-files-found: warn
+      - name: Stress full attachment suite (chunk 5/5)
+        if: always()
+        shell: pwsh
+        timeout-minutes: 45
+        run: |
+          $chunkFailed = $false
+          try {
+            for ($i = 1; $i -le 10; $i++) {
+              Write-Host "=== chunk 5 iteration $i/10 ==="
+              try { $beams = @(Get-Process beam.smp -ErrorAction Stop).Count } catch { $beams = 0 }
+              try {
+                $conns = @(Get-NetTCPConnection -ErrorAction Stop)
+                $tw = @($conns | Where-Object State -eq 'TimeWait').Count
+                Write-Host "pre-iteration health: beam.smp=$beams tcp_total=$($conns.Count) timewait=$tw"
+              } catch { Write-Host "pre-iteration health: beam.smp=$beams tcp=unavailable" }
+              try { $epmd = @(& epmd -names 2>&1); Write-Host "epmd_lines=$($epmd.Count)"; $epmd | Select-Object -First 5 | ForEach-Object { Write-Host "epmd: $_" } } catch { Write-Host "epmd -names failed" }
+              escript "$env:GITHUB_WORKSPACE\rebar3" ct --dir apps/edb_core/test --suite edb_attachment_SUITE
+              if ($LASTEXITCODE -ne 0) { Write-Host "chunk 5 iteration $i FAILED, failing fast"; $chunkFailed = $true; break }
+              Start-Sleep -Seconds 60
+            }
+          } finally {
+            New-Item -ItemType Directory -Force logs/chunk5 | Out-Null
+            Get-ChildItem _build/test/logs -Directory -Filter "ct_run.*" -ErrorAction SilentlyContinue | Move-Item -Destination logs/chunk5/ -ErrorAction SilentlyContinue
+          }
+          if ($chunkFailed) { exit 1 }
+      - name: Upload chunk 5 logs
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: windows-ct-logs-chunk5
+          path: logs/chunk5
+          retention-days: 7
+          if-no-files-found: warn
       - name: Save OTP build cache
         # Regular steps are skipped after a failure; always() banks the
         # (possibly partial) tree so the next run resumes incrementally.
