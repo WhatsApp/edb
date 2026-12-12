@@ -308,17 +308,28 @@ jobs:
       - name: Stress full attachment suite
         if: always()
         shell: pwsh
-        timeout-minutes: 40
+        timeout-minutes: 120
         run: |
           $pass = 0
           $fail = 0
-          for ($i = 1; $i -le 15; $i++) {
-            Write-Host "=== attachment suite iteration $i/15 ==="
+          for ($i = 1; $i -le 25; $i++) {
+            Write-Host "=== attachment suite iteration $i/25 ==="
             escript "$env:GITHUB_WORKSPACE\rebar3" ct --dir apps/edb_core/test --suite edb_attachment_SUITE
             if ($LASTEXITCODE -eq 0) { $pass++ } else { $fail++ }
           }
-          Write-Host "full suite: $pass passed, $fail failed out of 15"
+          Write-Host "full suite: $pass passed, $fail failed out of 25"
           if ($fail -gt 0) { exit 1 }
+      # CT logs (HTML timelines plus any erl_crash_dump.* files, which
+      # test_server points at the CT log dir) for forensics. Failure-only:
+      # green runs need no post-mortem and the stressed loops make the
+      # directory large.
+      - name: Upload CT logs
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: windows-ct-logs
+          path: _build/test/logs
+          retention-days: 7
       - name: Save OTP build cache
         # Regular steps are skipped after a failure; always() banks the
         # (possibly partial) tree so the next run resumes incrementally.
