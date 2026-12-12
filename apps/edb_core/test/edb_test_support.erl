@@ -347,8 +347,9 @@ gen_start_peer(CtConfig, NodeInfo, Opts) ->
                     host => NodeHost
                 }
         end,
-    % TEMP-INVESTIGATION (drop before landing): time each spawn phase so a hung
-    % nested peer leaves a frozen timeline showing exactly which phase wedged.
+    % TEMP-INVESTIGATION (drop before landing): time each spawn phase (end/throw
+    % only, no begin mark: probe effect) so a hung nested peer leaves a frozen
+    % timeline showing how far the spawn got.
     {ok, Peer, _Node} =
         try peer_phase(CtConfig, peer_start, fun() -> ?CT_PEER(PeerOpts1) end) of
             Res ->
@@ -419,16 +420,18 @@ gen_start_peer(CtConfig, NodeInfo, Opts) ->
     {ok, Peer, SrcDir, Modules}.
 
 %% TEMP-INVESTIGATION (drop before landing): phase timing for the Windows
-%% nested-peer hang. Each phase of gen_start_peer logs begin/end/throw with
-%% elapsed ms to the shared marks file, so a hung spawn leaves a frozen
-%% timeline showing exactly which phase wedged (or threw after a timeout).
+%% nested-peer hang. Each phase of gen_start_peer logs end/throw with elapsed
+%% ms to the shared marks file. Deliberately NO begin mark: a file write
+%% before/during the phase perturbs the timing under investigation (probe
+%% effect), while end/throw marks fire after the phase resolves and cannot
+%% change its outcome. A wedged phase shows as a missing end mark; a phase
+%% that threw after stacked timeouts shows its elapsed directly.
 -spec peer_phase(CtConfig, Name, Fun) -> Result when
     CtConfig :: ct_suite:ct_config(),
     Name :: atom(),
     Fun :: fun(() -> Result).
 peer_phase(CtConfig, Name, Fun) ->
     T0 = erlang:system_time(millisecond),
-    peer_phase_mark(CtConfig, {phase_begin, Name}),
     try Fun() of
         Res ->
             peer_phase_mark(CtConfig, {phase_end, Name, erlang:system_time(millisecond) - T0}),

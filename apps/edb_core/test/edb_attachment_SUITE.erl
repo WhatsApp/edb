@@ -1312,6 +1312,8 @@ stop_distribution() ->
 % the ERL_AFLAGS it inherits (decisive for whether Peer2 picks up the
 % manually-injected eval). Line numbers shifted vs. the original; the
 % breakpoint in the tests using this source was moved accordingly (L10->L18).
+% The pre-spawn spawning_peer2 mark was dropped (probe effect); entry and
+% post-resolution marks remain.
 create_test_source_that_spawns_node() ->
     "-module(test_mod).                                  %L01\n"
     "-export([test_fun/2]).                              %L02\n"
@@ -1320,8 +1322,8 @@ create_test_source_that_spawns_node() ->
     "        \"nested_peer_marks_\" ++ atom_to_list(proplists:get_value(testcase, Config, unknown)) ++ \".log\"), %L05\n"
     "     file:write_file(Log, io_lib:format(\"~p test_fun_enter node=~p erl_aflags=~100p~n\", %L06\n"
     "        [erlang:system_time(millisecond), node(), os:getenv(\"ERL_AFLAGS\", \"\")]), [append]), %L07\n"
-    "     file:write_file(Log, io_lib:format(\"~p spawning_peer2~n\", %L08\n"
-    "        [erlang:system_time(millisecond)]), [append]), %L09\n"
+    "     % TEMP: spawning_peer2 mark dropped (probe effect); lines kept %L08\n"
+    "     % as comments so later line numbers (breakpoint at L18) hold. %L09\n"
     "     {ok, #{node := Node2, peer := Peer2}} =        %L10\n"
     "        edb_test_support:start_peer_node(           %L11\n"
     "           Config,                                  %L12\n"
