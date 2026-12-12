@@ -316,17 +316,21 @@ jobs:
       # exhaustion (drains between iterations) vs process/epmd leaks (keeps
       # rising, visible in the probes). Fail fast per chunk so a red
       # iteration stops before a spiral can kill the runner.
+      # TEMP-INVESTIGATION: copy (not move) each phase's CT logs aside, because
+      # moving the dir that `logs/last` points at breaks rebar3's cleanup of
+      # `last` on the next run (eperm, bogus red). Copies leave rebar3's tree
+      # intact; robocopy tolerates files locked by leaked peers and logs the
+      # skips, which is itself leak evidence.
       - name: Archive main-test logs
         if: always()
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force logs/main | Out-Null
-          Write-Host "move-diag cwd=$(Get-Location)"
           $have = @(Get-ChildItem _build/test/logs -Directory -Filter "ct_run.*" -ErrorAction SilentlyContinue)
-          Write-Host "move-diag ct_run dirs found: $($have.Count)"
+          Write-Host "copy-diag new dirs: $($have.Count)"
           foreach ($d in $have) {
-            try { Move-Item $d.FullName -Destination logs/main/ -ErrorAction Stop; Write-Host "move-diag moved $($d.Name)" }
-            catch { Write-Host "move-diag LOCKED (leaked handle?): $($d.Name): $($_.Exception.Message)" }
+            robocopy $d.FullName "logs/main/$($d.Name)" /E /R:1 /W:1 /NP /NFL /NDL /NJH /NJS /XJ
+            Write-Host "copy-diag robocopy exit for $($d.Name): $LASTEXITCODE"
           }
       - name: Upload main-test logs
         if: failure()
@@ -355,6 +359,7 @@ jobs:
         run: |
           $chunkFailed = $false
           try {
+            $before = @(Get-ChildItem _build/test/logs -Directory -Filter "ct_run.*" -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name)
             for ($i = 1; $i -le 10; $i++) {
               Write-Host "=== chunk 1 iteration $i/10 ==="
               try { $beams = @(Get-Process beam.smp -ErrorAction Stop).Count } catch { $beams = 0 }
@@ -366,7 +371,7 @@ jobs:
               try { $epmd = @(& epmd -names 2>&1); Write-Host "epmd_lines=$($epmd.Count)"; $epmd | Select-Object -First 5 | ForEach-Object { Write-Host "epmd: $_" } } catch { Write-Host "epmd -names failed" }
               $procs = @(Get-Process -ErrorAction SilentlyContinue)
               Write-Host "procs_total=$($procs.Count)"
-              $want = @('beam.smp','beam','erl','werl','inet_gethost','epmd')
+              $want = @('beam.smp','beam','erl','werl','inet_gethost','epmd','cmd','conhost')
               $found = @($procs | Where-Object { $want -contains $_.ProcessName } | Group-Object ProcessName | ForEach-Object { "$($_.Name)=$($_.Count)" })
               Write-Host "procs_of_interest: $($found -join ' ')"
               $top = @($procs | Sort-Object WorkingSet64 -Descending | Select-Object -First 6 | ForEach-Object { "$($_.ProcessName):$([int]($_.WorkingSet64/1MB))MB" })
@@ -386,12 +391,12 @@ jobs:
             }
           } finally {
             New-Item -ItemType Directory -Force logs/chunk1 | Out-Null
-            Write-Host "move-diag cwd=$(Get-Location)"
-            $have = @(Get-ChildItem _build/test/logs -Directory -Filter "ct_run.*" -ErrorAction SilentlyContinue)
-            Write-Host "move-diag ct_run dirs found: $($have.Count)"
-            foreach ($d in $have) {
-              try { Move-Item $d.FullName -Destination logs/chunk1/ -ErrorAction Stop; Write-Host "move-diag moved $($d.Name)" }
-              catch { Write-Host "move-diag LOCKED (leaked handle?): $($d.Name): $($_.Exception.Message)" }
+            $after = @(Get-ChildItem _build/test/logs -Directory -Filter "ct_run.*" -ErrorAction SilentlyContinue)
+            $new = @($after | Where-Object { $before -notcontains $_.Name })
+            Write-Host "copy-diag new dirs: $($new.Count)"
+            foreach ($d in $new) {
+              robocopy $d.FullName "logs/chunk1/$($d.Name)" /E /R:1 /W:1 /NP /NFL /NDL /NJH /NJS /XJ
+              Write-Host "copy-diag robocopy exit for $($d.Name): $LASTEXITCODE"
             }
           }
           if ($chunkFailed) { exit 1 }
@@ -417,6 +422,7 @@ jobs:
         run: |
           $chunkFailed = $false
           try {
+            $before = @(Get-ChildItem _build/test/logs -Directory -Filter "ct_run.*" -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name)
             for ($i = 1; $i -le 10; $i++) {
               Write-Host "=== chunk 2 iteration $i/10 ==="
               try { $beams = @(Get-Process beam.smp -ErrorAction Stop).Count } catch { $beams = 0 }
@@ -428,7 +434,7 @@ jobs:
               try { $epmd = @(& epmd -names 2>&1); Write-Host "epmd_lines=$($epmd.Count)"; $epmd | Select-Object -First 5 | ForEach-Object { Write-Host "epmd: $_" } } catch { Write-Host "epmd -names failed" }
               $procs = @(Get-Process -ErrorAction SilentlyContinue)
               Write-Host "procs_total=$($procs.Count)"
-              $want = @('beam.smp','beam','erl','werl','inet_gethost','epmd')
+              $want = @('beam.smp','beam','erl','werl','inet_gethost','epmd','cmd','conhost')
               $found = @($procs | Where-Object { $want -contains $_.ProcessName } | Group-Object ProcessName | ForEach-Object { "$($_.Name)=$($_.Count)" })
               Write-Host "procs_of_interest: $($found -join ' ')"
               $top = @($procs | Sort-Object WorkingSet64 -Descending | Select-Object -First 6 | ForEach-Object { "$($_.ProcessName):$([int]($_.WorkingSet64/1MB))MB" })
@@ -448,12 +454,12 @@ jobs:
             }
           } finally {
             New-Item -ItemType Directory -Force logs/chunk2 | Out-Null
-            Write-Host "move-diag cwd=$(Get-Location)"
-            $have = @(Get-ChildItem _build/test/logs -Directory -Filter "ct_run.*" -ErrorAction SilentlyContinue)
-            Write-Host "move-diag ct_run dirs found: $($have.Count)"
-            foreach ($d in $have) {
-              try { Move-Item $d.FullName -Destination logs/chunk2/ -ErrorAction Stop; Write-Host "move-diag moved $($d.Name)" }
-              catch { Write-Host "move-diag LOCKED (leaked handle?): $($d.Name): $($_.Exception.Message)" }
+            $after = @(Get-ChildItem _build/test/logs -Directory -Filter "ct_run.*" -ErrorAction SilentlyContinue)
+            $new = @($after | Where-Object { $before -notcontains $_.Name })
+            Write-Host "copy-diag new dirs: $($new.Count)"
+            foreach ($d in $new) {
+              robocopy $d.FullName "logs/chunk2/$($d.Name)" /E /R:1 /W:1 /NP /NFL /NDL /NJH /NJS /XJ
+              Write-Host "copy-diag robocopy exit for $($d.Name): $LASTEXITCODE"
             }
           }
           if ($chunkFailed) { exit 1 }
@@ -479,6 +485,7 @@ jobs:
         run: |
           $chunkFailed = $false
           try {
+            $before = @(Get-ChildItem _build/test/logs -Directory -Filter "ct_run.*" -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name)
             for ($i = 1; $i -le 10; $i++) {
               Write-Host "=== chunk 3 iteration $i/10 ==="
               try { $beams = @(Get-Process beam.smp -ErrorAction Stop).Count } catch { $beams = 0 }
@@ -490,7 +497,7 @@ jobs:
               try { $epmd = @(& epmd -names 2>&1); Write-Host "epmd_lines=$($epmd.Count)"; $epmd | Select-Object -First 5 | ForEach-Object { Write-Host "epmd: $_" } } catch { Write-Host "epmd -names failed" }
               $procs = @(Get-Process -ErrorAction SilentlyContinue)
               Write-Host "procs_total=$($procs.Count)"
-              $want = @('beam.smp','beam','erl','werl','inet_gethost','epmd')
+              $want = @('beam.smp','beam','erl','werl','inet_gethost','epmd','cmd','conhost')
               $found = @($procs | Where-Object { $want -contains $_.ProcessName } | Group-Object ProcessName | ForEach-Object { "$($_.Name)=$($_.Count)" })
               Write-Host "procs_of_interest: $($found -join ' ')"
               $top = @($procs | Sort-Object WorkingSet64 -Descending | Select-Object -First 6 | ForEach-Object { "$($_.ProcessName):$([int]($_.WorkingSet64/1MB))MB" })
@@ -510,12 +517,12 @@ jobs:
             }
           } finally {
             New-Item -ItemType Directory -Force logs/chunk3 | Out-Null
-            Write-Host "move-diag cwd=$(Get-Location)"
-            $have = @(Get-ChildItem _build/test/logs -Directory -Filter "ct_run.*" -ErrorAction SilentlyContinue)
-            Write-Host "move-diag ct_run dirs found: $($have.Count)"
-            foreach ($d in $have) {
-              try { Move-Item $d.FullName -Destination logs/chunk3/ -ErrorAction Stop; Write-Host "move-diag moved $($d.Name)" }
-              catch { Write-Host "move-diag LOCKED (leaked handle?): $($d.Name): $($_.Exception.Message)" }
+            $after = @(Get-ChildItem _build/test/logs -Directory -Filter "ct_run.*" -ErrorAction SilentlyContinue)
+            $new = @($after | Where-Object { $before -notcontains $_.Name })
+            Write-Host "copy-diag new dirs: $($new.Count)"
+            foreach ($d in $new) {
+              robocopy $d.FullName "logs/chunk3/$($d.Name)" /E /R:1 /W:1 /NP /NFL /NDL /NJH /NJS /XJ
+              Write-Host "copy-diag robocopy exit for $($d.Name): $LASTEXITCODE"
             }
           }
           if ($chunkFailed) { exit 1 }
@@ -541,6 +548,7 @@ jobs:
         run: |
           $chunkFailed = $false
           try {
+            $before = @(Get-ChildItem _build/test/logs -Directory -Filter "ct_run.*" -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name)
             for ($i = 1; $i -le 10; $i++) {
               Write-Host "=== chunk 4 iteration $i/10 ==="
               try { $beams = @(Get-Process beam.smp -ErrorAction Stop).Count } catch { $beams = 0 }
@@ -552,7 +560,7 @@ jobs:
               try { $epmd = @(& epmd -names 2>&1); Write-Host "epmd_lines=$($epmd.Count)"; $epmd | Select-Object -First 5 | ForEach-Object { Write-Host "epmd: $_" } } catch { Write-Host "epmd -names failed" }
               $procs = @(Get-Process -ErrorAction SilentlyContinue)
               Write-Host "procs_total=$($procs.Count)"
-              $want = @('beam.smp','beam','erl','werl','inet_gethost','epmd')
+              $want = @('beam.smp','beam','erl','werl','inet_gethost','epmd','cmd','conhost')
               $found = @($procs | Where-Object { $want -contains $_.ProcessName } | Group-Object ProcessName | ForEach-Object { "$($_.Name)=$($_.Count)" })
               Write-Host "procs_of_interest: $($found -join ' ')"
               $top = @($procs | Sort-Object WorkingSet64 -Descending | Select-Object -First 6 | ForEach-Object { "$($_.ProcessName):$([int]($_.WorkingSet64/1MB))MB" })
@@ -572,12 +580,12 @@ jobs:
             }
           } finally {
             New-Item -ItemType Directory -Force logs/chunk4 | Out-Null
-            Write-Host "move-diag cwd=$(Get-Location)"
-            $have = @(Get-ChildItem _build/test/logs -Directory -Filter "ct_run.*" -ErrorAction SilentlyContinue)
-            Write-Host "move-diag ct_run dirs found: $($have.Count)"
-            foreach ($d in $have) {
-              try { Move-Item $d.FullName -Destination logs/chunk4/ -ErrorAction Stop; Write-Host "move-diag moved $($d.Name)" }
-              catch { Write-Host "move-diag LOCKED (leaked handle?): $($d.Name): $($_.Exception.Message)" }
+            $after = @(Get-ChildItem _build/test/logs -Directory -Filter "ct_run.*" -ErrorAction SilentlyContinue)
+            $new = @($after | Where-Object { $before -notcontains $_.Name })
+            Write-Host "copy-diag new dirs: $($new.Count)"
+            foreach ($d in $new) {
+              robocopy $d.FullName "logs/chunk4/$($d.Name)" /E /R:1 /W:1 /NP /NFL /NDL /NJH /NJS /XJ
+              Write-Host "copy-diag robocopy exit for $($d.Name): $LASTEXITCODE"
             }
           }
           if ($chunkFailed) { exit 1 }
@@ -603,6 +611,7 @@ jobs:
         run: |
           $chunkFailed = $false
           try {
+            $before = @(Get-ChildItem _build/test/logs -Directory -Filter "ct_run.*" -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name)
             for ($i = 1; $i -le 10; $i++) {
               Write-Host "=== chunk 5 iteration $i/10 ==="
               try { $beams = @(Get-Process beam.smp -ErrorAction Stop).Count } catch { $beams = 0 }
@@ -614,7 +623,7 @@ jobs:
               try { $epmd = @(& epmd -names 2>&1); Write-Host "epmd_lines=$($epmd.Count)"; $epmd | Select-Object -First 5 | ForEach-Object { Write-Host "epmd: $_" } } catch { Write-Host "epmd -names failed" }
               $procs = @(Get-Process -ErrorAction SilentlyContinue)
               Write-Host "procs_total=$($procs.Count)"
-              $want = @('beam.smp','beam','erl','werl','inet_gethost','epmd')
+              $want = @('beam.smp','beam','erl','werl','inet_gethost','epmd','cmd','conhost')
               $found = @($procs | Where-Object { $want -contains $_.ProcessName } | Group-Object ProcessName | ForEach-Object { "$($_.Name)=$($_.Count)" })
               Write-Host "procs_of_interest: $($found -join ' ')"
               $top = @($procs | Sort-Object WorkingSet64 -Descending | Select-Object -First 6 | ForEach-Object { "$($_.ProcessName):$([int]($_.WorkingSet64/1MB))MB" })
@@ -634,12 +643,12 @@ jobs:
             }
           } finally {
             New-Item -ItemType Directory -Force logs/chunk5 | Out-Null
-            Write-Host "move-diag cwd=$(Get-Location)"
-            $have = @(Get-ChildItem _build/test/logs -Directory -Filter "ct_run.*" -ErrorAction SilentlyContinue)
-            Write-Host "move-diag ct_run dirs found: $($have.Count)"
-            foreach ($d in $have) {
-              try { Move-Item $d.FullName -Destination logs/chunk5/ -ErrorAction Stop; Write-Host "move-diag moved $($d.Name)" }
-              catch { Write-Host "move-diag LOCKED (leaked handle?): $($d.Name): $($_.Exception.Message)" }
+            $after = @(Get-ChildItem _build/test/logs -Directory -Filter "ct_run.*" -ErrorAction SilentlyContinue)
+            $new = @($after | Where-Object { $before -notcontains $_.Name })
+            Write-Host "copy-diag new dirs: $($new.Count)"
+            foreach ($d in $new) {
+              robocopy $d.FullName "logs/chunk5/$($d.Name)" /E /R:1 /W:1 /NP /NFL /NDL /NJH /NJS /XJ
+              Write-Host "copy-diag robocopy exit for $($d.Name): $LASTEXITCODE"
             }
           }
           if ($chunkFailed) { exit 1 }
