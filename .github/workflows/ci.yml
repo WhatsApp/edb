@@ -324,8 +324,10 @@ jobs:
           Write-Host "move-diag cwd=$(Get-Location)"
           $have = @(Get-ChildItem _build/test/logs -Directory -Filter "ct_run.*" -ErrorAction SilentlyContinue)
           Write-Host "move-diag ct_run dirs found: $($have.Count)"
-          $have | ForEach-Object { Write-Host "move-diag moving $($_.Name)" }
-          $have | Move-Item -Destination logs/main/
+          foreach ($d in $have) {
+            try { Move-Item $d.FullName -Destination logs/main/ -ErrorAction Stop; Write-Host "move-diag moved $($d.Name)" }
+            catch { Write-Host "move-diag LOCKED (leaked handle?): $($d.Name): $($_.Exception.Message)" }
+          }
       - name: Upload main-test logs
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -334,20 +336,18 @@ jobs:
           path: logs/main
           retention-days: 7
           if-no-files-found: warn
-      # TEMP-INVESTIGATION: dump the full epmd table (which names go stale?)
-      # then kill the daemon. Between suite iterations no peer runs, so a
-      # restart is transparent and starts the next chunk from a clean table:
-      # if the ~25-iteration failure disappears, stale registrations are
-      # causal, not just correlated.
-      - name: Snapshot and reset epmd (baseline)
+      # TEMP-INVESTIGATION: dump the full epmd table (which names go stale?).
+      # Earlier per-chunk daemon resets did not move the ~25-iteration
+      # failure, so the table size is correlated, not causal; the resets
+      # are dropped and the stray-process reaping inside the loop is the
+      # intervention under test. Snapshots stay as pure observation.
+      - name: Snapshot epmd (baseline)
         if: always()
         shell: pwsh
         run: |
           Write-Host "=== epmd full listing (baseline) ==="
           try { & epmd -names 2>&1 | ForEach-Object { Write-Host "epmd: $_" } } catch { Write-Host "epmd -names failed" }
           try { $e = Get-Process epmd -ErrorAction Stop; Write-Host "epmd handles=$($e.Handles)" } catch { Write-Host "no epmd process" }
-          Stop-Process -Name epmd -Force -ErrorAction SilentlyContinue
-          Write-Host "epmd stopped"
       - name: Stress full attachment suite (chunk 1/5)
         if: always()
         shell: pwsh
@@ -364,8 +364,24 @@ jobs:
                 Write-Host "pre-iteration health: beam.smp=$beams tcp_total=$($conns.Count) timewait=$tw"
               } catch { Write-Host "pre-iteration health: beam.smp=$beams tcp=unavailable" }
               try { $epmd = @(& epmd -names 2>&1); Write-Host "epmd_lines=$($epmd.Count)"; $epmd | Select-Object -First 5 | ForEach-Object { Write-Host "epmd: $_" } } catch { Write-Host "epmd -names failed" }
+              $procs = @(Get-Process -ErrorAction SilentlyContinue)
+              Write-Host "procs_total=$($procs.Count)"
+              $want = @('beam.smp','beam','erl','werl','inet_gethost','epmd')
+              $found = @($procs | Where-Object { $want -contains $_.ProcessName } | Group-Object ProcessName | ForEach-Object { "$($_.Name)=$($_.Count)" })
+              Write-Host "procs_of_interest: $($found -join ' ')"
+              $top = @($procs | Sort-Object WorkingSet64 -Descending | Select-Object -First 6 | ForEach-Object { "$($_.ProcessName):$([int]($_.WorkingSet64/1MB))MB" })
+              Write-Host "top_ram: $($top -join ' ')"
+              $os = Get-CimInstance Win32_OperatingSystem
+              Write-Host "free_ram_mb=$([int]($os.FreePhysicalMemory/1024))"
               escript "$env:GITHUB_WORKSPACE\rebar3" ct --dir apps/edb_core/test --suite edb_attachment_SUITE
               if ($LASTEXITCODE -ne 0) { Write-Host "chunk 1 iteration $i FAILED, failing fast"; $chunkFailed = $true; break }
+              $strays = @(Get-Process -Name beam.smp,beam,erl,werl,inet_gethost -ErrorAction SilentlyContinue)
+              if ($strays.Count -gt 0) {
+                Write-Host "reaping strays: $(($strays | Group-Object ProcessName | ForEach-Object { "$($_.Name)=$($_.Count)" }) -join ' ')"
+                $strays | Stop-Process -Force -ErrorAction SilentlyContinue
+              } else {
+                Write-Host "reaping strays: none"
+              }
               Start-Sleep -Seconds 60
             }
           } finally {
@@ -373,8 +389,10 @@ jobs:
             Write-Host "move-diag cwd=$(Get-Location)"
             $have = @(Get-ChildItem _build/test/logs -Directory -Filter "ct_run.*" -ErrorAction SilentlyContinue)
             Write-Host "move-diag ct_run dirs found: $($have.Count)"
-            $have | ForEach-Object { Write-Host "move-diag moving $($_.Name)" }
-            $have | Move-Item -Destination logs/chunk1/
+            foreach ($d in $have) {
+              try { Move-Item $d.FullName -Destination logs/chunk1/ -ErrorAction Stop; Write-Host "move-diag moved $($d.Name)" }
+              catch { Write-Host "move-diag LOCKED (leaked handle?): $($d.Name): $($_.Exception.Message)" }
+            }
           }
           if ($chunkFailed) { exit 1 }
       - name: Upload chunk 1 logs
@@ -385,15 +403,13 @@ jobs:
           path: logs/chunk1
           retention-days: 7
           if-no-files-found: warn
-      - name: Snapshot and reset epmd (after chunk 1)
+      - name: Snapshot epmd (after chunk 1)
         if: always()
         shell: pwsh
         run: |
           Write-Host "=== epmd full listing (after chunk 1) ==="
           try { & epmd -names 2>&1 | ForEach-Object { Write-Host "epmd: $_" } } catch { Write-Host "epmd -names failed" }
           try { $e = Get-Process epmd -ErrorAction Stop; Write-Host "epmd handles=$($e.Handles)" } catch { Write-Host "no epmd process" }
-          Stop-Process -Name epmd -Force -ErrorAction SilentlyContinue
-          Write-Host "epmd stopped"
       - name: Stress full attachment suite (chunk 2/5)
         if: always()
         shell: pwsh
@@ -410,8 +426,24 @@ jobs:
                 Write-Host "pre-iteration health: beam.smp=$beams tcp_total=$($conns.Count) timewait=$tw"
               } catch { Write-Host "pre-iteration health: beam.smp=$beams tcp=unavailable" }
               try { $epmd = @(& epmd -names 2>&1); Write-Host "epmd_lines=$($epmd.Count)"; $epmd | Select-Object -First 5 | ForEach-Object { Write-Host "epmd: $_" } } catch { Write-Host "epmd -names failed" }
+              $procs = @(Get-Process -ErrorAction SilentlyContinue)
+              Write-Host "procs_total=$($procs.Count)"
+              $want = @('beam.smp','beam','erl','werl','inet_gethost','epmd')
+              $found = @($procs | Where-Object { $want -contains $_.ProcessName } | Group-Object ProcessName | ForEach-Object { "$($_.Name)=$($_.Count)" })
+              Write-Host "procs_of_interest: $($found -join ' ')"
+              $top = @($procs | Sort-Object WorkingSet64 -Descending | Select-Object -First 6 | ForEach-Object { "$($_.ProcessName):$([int]($_.WorkingSet64/1MB))MB" })
+              Write-Host "top_ram: $($top -join ' ')"
+              $os = Get-CimInstance Win32_OperatingSystem
+              Write-Host "free_ram_mb=$([int]($os.FreePhysicalMemory/1024))"
               escript "$env:GITHUB_WORKSPACE\rebar3" ct --dir apps/edb_core/test --suite edb_attachment_SUITE
               if ($LASTEXITCODE -ne 0) { Write-Host "chunk 2 iteration $i FAILED, failing fast"; $chunkFailed = $true; break }
+              $strays = @(Get-Process -Name beam.smp,beam,erl,werl,inet_gethost -ErrorAction SilentlyContinue)
+              if ($strays.Count -gt 0) {
+                Write-Host "reaping strays: $(($strays | Group-Object ProcessName | ForEach-Object { "$($_.Name)=$($_.Count)" }) -join ' ')"
+                $strays | Stop-Process -Force -ErrorAction SilentlyContinue
+              } else {
+                Write-Host "reaping strays: none"
+              }
               Start-Sleep -Seconds 60
             }
           } finally {
@@ -419,8 +451,10 @@ jobs:
             Write-Host "move-diag cwd=$(Get-Location)"
             $have = @(Get-ChildItem _build/test/logs -Directory -Filter "ct_run.*" -ErrorAction SilentlyContinue)
             Write-Host "move-diag ct_run dirs found: $($have.Count)"
-            $have | ForEach-Object { Write-Host "move-diag moving $($_.Name)" }
-            $have | Move-Item -Destination logs/chunk2/
+            foreach ($d in $have) {
+              try { Move-Item $d.FullName -Destination logs/chunk2/ -ErrorAction Stop; Write-Host "move-diag moved $($d.Name)" }
+              catch { Write-Host "move-diag LOCKED (leaked handle?): $($d.Name): $($_.Exception.Message)" }
+            }
           }
           if ($chunkFailed) { exit 1 }
       - name: Upload chunk 2 logs
@@ -431,15 +465,13 @@ jobs:
           path: logs/chunk2
           retention-days: 7
           if-no-files-found: warn
-      - name: Snapshot and reset epmd (after chunk 2)
+      - name: Snapshot epmd (after chunk 2)
         if: always()
         shell: pwsh
         run: |
           Write-Host "=== epmd full listing (after chunk 2) ==="
           try { & epmd -names 2>&1 | ForEach-Object { Write-Host "epmd: $_" } } catch { Write-Host "epmd -names failed" }
           try { $e = Get-Process epmd -ErrorAction Stop; Write-Host "epmd handles=$($e.Handles)" } catch { Write-Host "no epmd process" }
-          Stop-Process -Name epmd -Force -ErrorAction SilentlyContinue
-          Write-Host "epmd stopped"
       - name: Stress full attachment suite (chunk 3/5)
         if: always()
         shell: pwsh
@@ -456,8 +488,24 @@ jobs:
                 Write-Host "pre-iteration health: beam.smp=$beams tcp_total=$($conns.Count) timewait=$tw"
               } catch { Write-Host "pre-iteration health: beam.smp=$beams tcp=unavailable" }
               try { $epmd = @(& epmd -names 2>&1); Write-Host "epmd_lines=$($epmd.Count)"; $epmd | Select-Object -First 5 | ForEach-Object { Write-Host "epmd: $_" } } catch { Write-Host "epmd -names failed" }
+              $procs = @(Get-Process -ErrorAction SilentlyContinue)
+              Write-Host "procs_total=$($procs.Count)"
+              $want = @('beam.smp','beam','erl','werl','inet_gethost','epmd')
+              $found = @($procs | Where-Object { $want -contains $_.ProcessName } | Group-Object ProcessName | ForEach-Object { "$($_.Name)=$($_.Count)" })
+              Write-Host "procs_of_interest: $($found -join ' ')"
+              $top = @($procs | Sort-Object WorkingSet64 -Descending | Select-Object -First 6 | ForEach-Object { "$($_.ProcessName):$([int]($_.WorkingSet64/1MB))MB" })
+              Write-Host "top_ram: $($top -join ' ')"
+              $os = Get-CimInstance Win32_OperatingSystem
+              Write-Host "free_ram_mb=$([int]($os.FreePhysicalMemory/1024))"
               escript "$env:GITHUB_WORKSPACE\rebar3" ct --dir apps/edb_core/test --suite edb_attachment_SUITE
               if ($LASTEXITCODE -ne 0) { Write-Host "chunk 3 iteration $i FAILED, failing fast"; $chunkFailed = $true; break }
+              $strays = @(Get-Process -Name beam.smp,beam,erl,werl,inet_gethost -ErrorAction SilentlyContinue)
+              if ($strays.Count -gt 0) {
+                Write-Host "reaping strays: $(($strays | Group-Object ProcessName | ForEach-Object { "$($_.Name)=$($_.Count)" }) -join ' ')"
+                $strays | Stop-Process -Force -ErrorAction SilentlyContinue
+              } else {
+                Write-Host "reaping strays: none"
+              }
               Start-Sleep -Seconds 60
             }
           } finally {
@@ -465,8 +513,10 @@ jobs:
             Write-Host "move-diag cwd=$(Get-Location)"
             $have = @(Get-ChildItem _build/test/logs -Directory -Filter "ct_run.*" -ErrorAction SilentlyContinue)
             Write-Host "move-diag ct_run dirs found: $($have.Count)"
-            $have | ForEach-Object { Write-Host "move-diag moving $($_.Name)" }
-            $have | Move-Item -Destination logs/chunk3/
+            foreach ($d in $have) {
+              try { Move-Item $d.FullName -Destination logs/chunk3/ -ErrorAction Stop; Write-Host "move-diag moved $($d.Name)" }
+              catch { Write-Host "move-diag LOCKED (leaked handle?): $($d.Name): $($_.Exception.Message)" }
+            }
           }
           if ($chunkFailed) { exit 1 }
       - name: Upload chunk 3 logs
@@ -477,15 +527,13 @@ jobs:
           path: logs/chunk3
           retention-days: 7
           if-no-files-found: warn
-      - name: Snapshot and reset epmd (after chunk 3)
+      - name: Snapshot epmd (after chunk 3)
         if: always()
         shell: pwsh
         run: |
           Write-Host "=== epmd full listing (after chunk 3) ==="
           try { & epmd -names 2>&1 | ForEach-Object { Write-Host "epmd: $_" } } catch { Write-Host "epmd -names failed" }
           try { $e = Get-Process epmd -ErrorAction Stop; Write-Host "epmd handles=$($e.Handles)" } catch { Write-Host "no epmd process" }
-          Stop-Process -Name epmd -Force -ErrorAction SilentlyContinue
-          Write-Host "epmd stopped"
       - name: Stress full attachment suite (chunk 4/5)
         if: always()
         shell: pwsh
@@ -502,8 +550,24 @@ jobs:
                 Write-Host "pre-iteration health: beam.smp=$beams tcp_total=$($conns.Count) timewait=$tw"
               } catch { Write-Host "pre-iteration health: beam.smp=$beams tcp=unavailable" }
               try { $epmd = @(& epmd -names 2>&1); Write-Host "epmd_lines=$($epmd.Count)"; $epmd | Select-Object -First 5 | ForEach-Object { Write-Host "epmd: $_" } } catch { Write-Host "epmd -names failed" }
+              $procs = @(Get-Process -ErrorAction SilentlyContinue)
+              Write-Host "procs_total=$($procs.Count)"
+              $want = @('beam.smp','beam','erl','werl','inet_gethost','epmd')
+              $found = @($procs | Where-Object { $want -contains $_.ProcessName } | Group-Object ProcessName | ForEach-Object { "$($_.Name)=$($_.Count)" })
+              Write-Host "procs_of_interest: $($found -join ' ')"
+              $top = @($procs | Sort-Object WorkingSet64 -Descending | Select-Object -First 6 | ForEach-Object { "$($_.ProcessName):$([int]($_.WorkingSet64/1MB))MB" })
+              Write-Host "top_ram: $($top -join ' ')"
+              $os = Get-CimInstance Win32_OperatingSystem
+              Write-Host "free_ram_mb=$([int]($os.FreePhysicalMemory/1024))"
               escript "$env:GITHUB_WORKSPACE\rebar3" ct --dir apps/edb_core/test --suite edb_attachment_SUITE
               if ($LASTEXITCODE -ne 0) { Write-Host "chunk 4 iteration $i FAILED, failing fast"; $chunkFailed = $true; break }
+              $strays = @(Get-Process -Name beam.smp,beam,erl,werl,inet_gethost -ErrorAction SilentlyContinue)
+              if ($strays.Count -gt 0) {
+                Write-Host "reaping strays: $(($strays | Group-Object ProcessName | ForEach-Object { "$($_.Name)=$($_.Count)" }) -join ' ')"
+                $strays | Stop-Process -Force -ErrorAction SilentlyContinue
+              } else {
+                Write-Host "reaping strays: none"
+              }
               Start-Sleep -Seconds 60
             }
           } finally {
@@ -511,8 +575,10 @@ jobs:
             Write-Host "move-diag cwd=$(Get-Location)"
             $have = @(Get-ChildItem _build/test/logs -Directory -Filter "ct_run.*" -ErrorAction SilentlyContinue)
             Write-Host "move-diag ct_run dirs found: $($have.Count)"
-            $have | ForEach-Object { Write-Host "move-diag moving $($_.Name)" }
-            $have | Move-Item -Destination logs/chunk4/
+            foreach ($d in $have) {
+              try { Move-Item $d.FullName -Destination logs/chunk4/ -ErrorAction Stop; Write-Host "move-diag moved $($d.Name)" }
+              catch { Write-Host "move-diag LOCKED (leaked handle?): $($d.Name): $($_.Exception.Message)" }
+            }
           }
           if ($chunkFailed) { exit 1 }
       - name: Upload chunk 4 logs
@@ -523,15 +589,13 @@ jobs:
           path: logs/chunk4
           retention-days: 7
           if-no-files-found: warn
-      - name: Snapshot and reset epmd (after chunk 4)
+      - name: Snapshot epmd (after chunk 4)
         if: always()
         shell: pwsh
         run: |
           Write-Host "=== epmd full listing (after chunk 4) ==="
           try { & epmd -names 2>&1 | ForEach-Object { Write-Host "epmd: $_" } } catch { Write-Host "epmd -names failed" }
           try { $e = Get-Process epmd -ErrorAction Stop; Write-Host "epmd handles=$($e.Handles)" } catch { Write-Host "no epmd process" }
-          Stop-Process -Name epmd -Force -ErrorAction SilentlyContinue
-          Write-Host "epmd stopped"
       - name: Stress full attachment suite (chunk 5/5)
         if: always()
         shell: pwsh
@@ -548,8 +612,24 @@ jobs:
                 Write-Host "pre-iteration health: beam.smp=$beams tcp_total=$($conns.Count) timewait=$tw"
               } catch { Write-Host "pre-iteration health: beam.smp=$beams tcp=unavailable" }
               try { $epmd = @(& epmd -names 2>&1); Write-Host "epmd_lines=$($epmd.Count)"; $epmd | Select-Object -First 5 | ForEach-Object { Write-Host "epmd: $_" } } catch { Write-Host "epmd -names failed" }
+              $procs = @(Get-Process -ErrorAction SilentlyContinue)
+              Write-Host "procs_total=$($procs.Count)"
+              $want = @('beam.smp','beam','erl','werl','inet_gethost','epmd')
+              $found = @($procs | Where-Object { $want -contains $_.ProcessName } | Group-Object ProcessName | ForEach-Object { "$($_.Name)=$($_.Count)" })
+              Write-Host "procs_of_interest: $($found -join ' ')"
+              $top = @($procs | Sort-Object WorkingSet64 -Descending | Select-Object -First 6 | ForEach-Object { "$($_.ProcessName):$([int]($_.WorkingSet64/1MB))MB" })
+              Write-Host "top_ram: $($top -join ' ')"
+              $os = Get-CimInstance Win32_OperatingSystem
+              Write-Host "free_ram_mb=$([int]($os.FreePhysicalMemory/1024))"
               escript "$env:GITHUB_WORKSPACE\rebar3" ct --dir apps/edb_core/test --suite edb_attachment_SUITE
               if ($LASTEXITCODE -ne 0) { Write-Host "chunk 5 iteration $i FAILED, failing fast"; $chunkFailed = $true; break }
+              $strays = @(Get-Process -Name beam.smp,beam,erl,werl,inet_gethost -ErrorAction SilentlyContinue)
+              if ($strays.Count -gt 0) {
+                Write-Host "reaping strays: $(($strays | Group-Object ProcessName | ForEach-Object { "$($_.Name)=$($_.Count)" }) -join ' ')"
+                $strays | Stop-Process -Force -ErrorAction SilentlyContinue
+              } else {
+                Write-Host "reaping strays: none"
+              }
               Start-Sleep -Seconds 60
             }
           } finally {
@@ -557,8 +637,10 @@ jobs:
             Write-Host "move-diag cwd=$(Get-Location)"
             $have = @(Get-ChildItem _build/test/logs -Directory -Filter "ct_run.*" -ErrorAction SilentlyContinue)
             Write-Host "move-diag ct_run dirs found: $($have.Count)"
-            $have | ForEach-Object { Write-Host "move-diag moving $($_.Name)" }
-            $have | Move-Item -Destination logs/chunk5/
+            foreach ($d in $have) {
+              try { Move-Item $d.FullName -Destination logs/chunk5/ -ErrorAction Stop; Write-Host "move-diag moved $($d.Name)" }
+              catch { Write-Host "move-diag LOCKED (leaked handle?): $($d.Name): $($_.Exception.Message)" }
+            }
           }
           if ($chunkFailed) { exit 1 }
       - name: Upload chunk 5 logs

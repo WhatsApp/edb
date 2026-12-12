@@ -1375,7 +1375,15 @@ dump_marks(Config) ->
     % prove the dump path runs and what it sees (file derivation is suspect).
     File = marks_file(Config),
     {ok, Cwd} = file:get_cwd(),
-    ct:pal("marks check file=~s exists=~p cwd=~s", [File, filelib:is_regular(File), Cwd]),
+    % TEMP-INVESTIGATION: epmd registration count at each test's end; the
+    % test(s) after which it jumps are the ones leaking registrations.
+    EpmdCount =
+        try length(string:split(os:cmd("epmd -names"), "\n", trim_all)) of
+            N -> N
+        catch
+            _:_ -> -1
+        end,
+    ct:pal("marks check file=~s exists=~p cwd=~s epmd_names=~p", [File, filelib:is_regular(File), Cwd, EpmdCount]),
     case file:read_file(File) of
         {ok, Bin} -> ct:pal("marks timeline for ~p:~n~s", [proplists:get_value(testcase, Config), Bin]);
         {error, _} -> ok
