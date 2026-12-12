@@ -1378,7 +1378,7 @@ dump_marks(Config) ->
     % TEMP-INVESTIGATION: epmd registration count at each test's end; the
     % test(s) after which it jumps are the ones leaking registrations.
     EpmdCount =
-        try length(string:split(os:cmd("epmd -names"), "\n", trim_all)) of
+        try length(string:lexemes(os:cmd("epmd -names"), "\n")) of
             N -> N
         catch
             _:_ -> -1

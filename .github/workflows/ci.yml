@@ -332,6 +332,8 @@ jobs:
             robocopy $d.FullName "logs/main/$($d.Name)" /E /R:1 /W:1 /NP /NFL /NDL /NJH /NJS /XJ
             Write-Host "copy-diag robocopy exit for $($d.Name): $LASTEXITCODE"
           }
+          # NB: robocopy exits 1 on success; archiving is best-effort.
+          exit 0
       - name: Upload main-test logs
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -399,7 +401,9 @@ jobs:
               Write-Host "copy-diag robocopy exit for $($d.Name): $LASTEXITCODE"
             }
           }
-          if ($chunkFailed) { exit 1 }
+          # NB: robocopy exits 1 on success, which would fail the step;
+          # the chunk result is carried by $chunkFailed instead.
+          if ($chunkFailed) { exit 1 } else { exit 0 }
       - name: Upload chunk 1 logs
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -462,7 +466,9 @@ jobs:
               Write-Host "copy-diag robocopy exit for $($d.Name): $LASTEXITCODE"
             }
           }
-          if ($chunkFailed) { exit 1 }
+          # NB: robocopy exits 1 on success, which would fail the step;
+          # the chunk result is carried by $chunkFailed instead.
+          if ($chunkFailed) { exit 1 } else { exit 0 }
       - name: Upload chunk 2 logs
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -525,7 +531,9 @@ jobs:
               Write-Host "copy-diag robocopy exit for $($d.Name): $LASTEXITCODE"
             }
           }
-          if ($chunkFailed) { exit 1 }
+          # NB: robocopy exits 1 on success, which would fail the step;
+          # the chunk result is carried by $chunkFailed instead.
+          if ($chunkFailed) { exit 1 } else { exit 0 }
       - name: Upload chunk 3 logs
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -588,7 +596,9 @@ jobs:
               Write-Host "copy-diag robocopy exit for $($d.Name): $LASTEXITCODE"
             }
           }
-          if ($chunkFailed) { exit 1 }
+          # NB: robocopy exits 1 on success, which would fail the step;
+          # the chunk result is carried by $chunkFailed instead.
+          if ($chunkFailed) { exit 1 } else { exit 0 }
       - name: Upload chunk 4 logs
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -651,7 +661,9 @@ jobs:
               Write-Host "copy-diag robocopy exit for $($d.Name): $LASTEXITCODE"
             }
           }
-          if ($chunkFailed) { exit 1 }
+          # NB: robocopy exits 1 on success, which would fail the step;
+          # the chunk result is carried by $chunkFailed instead.
+          if ($chunkFailed) { exit 1 } else { exit 0 }
       - name: Upload chunk 5 logs
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
