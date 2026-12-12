@@ -312,12 +312,12 @@ jobs:
         run: |
           $pass = 0
           $fail = 0
-          for ($i = 1; $i -le 25; $i++) {
-            Write-Host "=== attachment suite iteration $i/25 ==="
+          for ($i = 1; $i -le 50; $i++) {
+            Write-Host "=== attachment suite iteration $i/50 ==="
             escript "$env:GITHUB_WORKSPACE\rebar3" ct --dir apps/edb_core/test --suite edb_attachment_SUITE
             if ($LASTEXITCODE -eq 0) { $pass++ } else { $fail++ }
           }
-          Write-Host "full suite: $pass passed, $fail failed out of 25"
+          Write-Host "full suite: $pass passed, $fail failed out of 50"
           if ($fail -gt 0) { exit 1 }
       # CT logs (HTML timelines plus any erl_crash_dump.* files, which
       # test_server points at the CT log dir) for forensics. Failure-only:
