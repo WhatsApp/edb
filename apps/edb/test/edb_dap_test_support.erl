@@ -48,9 +48,16 @@ start_test_client(Config) ->
 -spec start_test_client(Config :: ct_suite:ct_config(), Env :: [{string(), string()}]) -> {ok, client()}.
 start_test_client(Config, Env) ->
     DataDir = proplists:get_value(data_dir, Config),
-    Executable = filename:join([DataDir, "edb"]),
-    Args = ["dap"],
-    edb_dap_test_client:start_link(Executable, Args, Env).
+    Edb = filename:join([DataDir, "edb"]),
+    EscriptName =
+        case os:type() of
+            {win32, _} -> "escript.exe";
+            _ -> "escript"
+        end,
+    ErtsDir = "erts-" ++ erlang:system_info(version),
+    Escript = filename:join([code:root_dir(), ErtsDir, "bin", EscriptName]),
+    Args = [Edb, "dap"],
+    edb_dap_test_client:start_link(Escript, Args, Env).
 
 -spec start_session_via_attach(Config, Node, Cookie, Cwd) -> {ok, client()} when
     Config :: ct_suite:ct_config(),

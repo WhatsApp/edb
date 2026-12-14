@@ -51,12 +51,14 @@ end_per_testcase(_TestCase, _Config) ->
 
 escript_executable(Config) ->
     DataDir = proplists:get_value(data_dir, Config),
-    Escript = filename:join([DataDir, ?EDB]),
-    ?assert(filelib:is_file(Escript), "Escript should exist"),
-    {ok, FileInfo} = file:read_file_info(Escript),
-    case FileInfo#file_info.mode of
-        Mode when is_integer(Mode) ->
-            ?assertEqual(8#111, Mode band 8#111, "Escript should be executable")
+    Edb = filename:join([DataDir, ?EDB]),
+    ?assert(filelib:is_file(Edb), "Escript should exist"),
+    case os:type() of
+        {unix, _} ->
+            {ok, #file_info{mode = Mode}} = file:read_file_info(Edb),
+            ?assert(is_integer(Mode) andalso Mode band 8#111 =:= 8#111, "Escript should be executable");
+        _ ->
+            ok
     end.
 
 escript_dap(Config) ->
