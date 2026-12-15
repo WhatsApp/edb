@@ -44,7 +44,7 @@
     | message_queue_len
     | parent
     | registered_name.
--type erlang_process_info_result_item() :: eqwalizer_types:'erlang:process_info_result_item'().
+-type erlang_process_info_result_item() :: {dynamic(), dynamic()}.
 
 %% ------------------------------------------------------------------
 %% Suspending processes
