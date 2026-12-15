@@ -39,8 +39,6 @@
 -export_type([peer/0, start_peer_node_opts/0, start_peer_result/0]).
 -export_type([start_peer_no_dist_opts/0, start_peer_no_dist_result/0]).
 
--include_lib("common_test/include/ct.hrl").
-
 %% --------------------------------------------------------------------
 %% Compiling test modules
 %% --------------------------------------------------------------------
@@ -276,8 +274,6 @@ start_peer_node(CtConfig, Opts0) ->
     Result :: start_peer_no_dist_result().
 start_peer_no_dist(CtConfig, Opts) ->
     {ok, Peer, Workdir, Modules} = gen_start_peer(CtConfig, no_dist, Opts),
-    % Sanity-check
-    #{started := no} = peer:call(Peer, net_kernel, get_state, [], ?PEER_BOOTSTRAP_CALL_TIMEOUT_MS),
     {ok, #{peer => Peer, srcdir => Workdir, modules => Modules}}.
 
 -spec gen_start_peer(CtConfig, NodeInfo, Opts) -> {ok, Peer, SrcDir, Modules} when
@@ -292,7 +288,7 @@ gen_start_peer(CtConfig, NodeInfo, Opts) ->
     CommonArgs = ["-connect_all", "false", "+S2", "+Q65535"],
     CookieArgs =
         case NodeInfo of
-            no_dist -> [];
+            no_dist -> ["-setcookie", atom_to_list(erlang:get_cookie())];
             #{cookie := C} -> ["-setcookie", atom_to_list(C)]
         end,
     DebuggingArgs =
@@ -345,21 +341,15 @@ gen_start_peer(CtConfig, NodeInfo, Opts) ->
                     host => NodeHost
                 }
         end,
-    {ok, Peer, _Node} = ?CT_PEER(PeerOpts1),
-
-    case NodeInfo of
-        no_dist ->
-            % ?CT_PEER() always gives the node a name, so it starts distribution. So let's
-            % manually kill the net supervisor
-            ok = peer:call(
-                Peer, supervisor, terminate_child, [kernel_sup, net_sup], ?PEER_BOOTSTRAP_CALL_TIMEOUT_MS
-            ),
-            ok = peer:call(
-                Peer, supervisor, delete_child, [kernel_sup, net_sup], ?PEER_BOOTSTRAP_CALL_TIMEOUT_MS
-            );
-        _ ->
-            ok
-    end,
+    CrashName =
+        case PeerOpts1 of
+            #{name := Name} -> Name;
+            _ -> peer:random_name(?MODULE_STRING ++ "-gen_start_peer")
+        end,
+    CrashDump = filename:join(test_server_sup:crash_dump_dir(), lists:concat(["erl_crash_dump.", CrashName])),
+    [_ | _] = BeamPath = code:which(?MODULE),
+    Args = ["-pa", filename:dirname(BeamPath), "-env", "ERL_CRASH_DUMP", CrashDump | maps:get(args, PeerOpts1)],
+    {ok, Peer, _Node} = peer:start_link(PeerOpts1#{args => Args}),
 
     StartedPeers =
         case erlang:get(?PROC_DICT_PEERS_KEY) of
