@@ -22,9 +22,12 @@
 -export([compile_modules/3, compile_module/3]).
 
 %% Peer nodes
--export([start_peer_node/2, start_peer_no_dist/2, stop_peer/1, stop_all_peers/0]).
+-export([new_peer_scope/1, peer_scope/1, start_peer_node/2, start_peer_no_dist/2, stop_peer/1, stop_all_peers/1]).
 -export([random_node/1, random_node/2]).
 -export([random_srcdir/1]).
+
+%% Internal hooks exported for VM startup and remote cleanup.
+-export(['__initialize_peer__'/0, '__stop_peer__'/1]).
 
 %% Event collection
 -export([start_event_collector/0, collected_events/0, stop_event_collector/0, event_collector_send_sync/0]).
@@ -154,13 +157,31 @@ compile_module_2(SourceFile, Opts) ->
 %% Peer nodes
 %% --------------------------------------------------------------------
 
--define(PROC_DICT_PEERS_KEY, {?MODULE, peers}).
-
 % Generous timeouts to avoid flakiness.
 -define(PEER_BOOT_TIMEOUT_MS, 50_000).
--define(PEER_BOOTSTRAP_CALL_TIMEOUT_MS, 50_000).
+-define(PEER_PID_EVAL, "-eval \"edb_test_support:'__initialize_peer__'()\" ").
 
 -type peer() :: peer:server_ref().
+
+-spec new_peer_scope(Config0) -> ct_suite:ct_config() when
+    Config0 :: ct_suite:ct_config().
+new_peer_scope(Config0) ->
+    PrivDir = proplists:get_value(priv_dir, Config0),
+    Scope = filename:join(PrivDir, new_peer_token()),
+    ok = file:make_dir(Scope),
+    [{peer_scope, Scope} | Config0].
+
+-spec peer_scope(Config) -> file:filename_all() when
+    Config :: ct_suite:ct_config().
+peer_scope(Config) ->
+    case proplists:get_value(peer_scope, Config) of
+        undefined -> error(missing_peer_scope);
+        Scope when is_binary(Scope) -> Scope
+    end.
+
+-spec new_peer_token() -> binary().
+new_peer_token() ->
+    binary:encode_hex(crypto:strong_rand_bytes(12), lowercase).
 
 -spec random_node(Prefix) -> node() when
     Prefix :: string() | binary().
@@ -285,7 +306,10 @@ start_peer_no_dist(CtConfig, Opts) ->
     FilePath :: binary(),
     Modules :: #{module() => FilePath}.
 gen_start_peer(CtConfig, NodeInfo, Opts) ->
-    CommonArgs = ["-connect_all", "false", "+S2", "+Q65535"],
+    Scope = peer_scope(CtConfig),
+    PidFile = filename:join(Scope, <<(new_peer_token())/binary, ".pid">>),
+    [_ | _] = PidPath = unicode:characters_to_list(PidFile),
+    CommonArgs = ["-connect_all", "false", "+S2", "+Q65535", "-edb_peer_pid_file", PidPath],
     CookieArgs =
         case NodeInfo of
             no_dist -> ["-setcookie", atom_to_list(erlang:get_cookie())];
@@ -313,7 +337,14 @@ gen_start_peer(CtConfig, NodeInfo, Opts) ->
     WorkDir = file_name_all_to_string(filename:dirname(SrcDir)),
     EbinDir = file_name_all_to_string(filename:join(WorkDir, "ebin")),
     ok = file:make_dir(EbinDir),
-    CodePathArgs = ["-pa", EbinDir],
+    CodePathArgs =
+        case Opts of
+            #{copy_code_path := true} -> ["-pa" | code:get_path()] ++ ["-pa", EbinDir];
+            _ -> ["-pa", EbinDir]
+        end,
+    Env0 = maps:get(env, Opts, #{}),
+    AFlags = maps:get(~"ERL_AFLAGS", Env0, list_to_binary(os:getenv("ERL_AFLAGS", ""))),
+    Env = Env0#{~"ERL_AFLAGS" => <<?PEER_PID_EVAL, AFlags/binary>>},
     PeerOpts0 = #{
         % 127.0.0.1, port 0 = automatic. With a bare port, peer listens on IPv4 only but the node dials ::1
         % first, where an unrelated process can hold the same port number; the node then never reports back
@@ -326,7 +357,7 @@ gen_start_peer(CtConfig, NodeInfo, Opts) ->
 
         wait_boot => ?PEER_BOOT_TIMEOUT_MS,
         args => [Arg || Args <- [CommonArgs, CookieArgs, DebuggingArgs, CodePathArgs, ExtraArgs], Arg <- Args],
-        env => [{binary_to_list(K), binary_to_list(V)} || K := V <- maps:get(env, Opts, #{})]
+        env => [{binary_to_list(K), binary_to_list(V)} || K := V <- Env]
     },
     PeerOpts1 =
         case NodeInfo of
@@ -349,20 +380,11 @@ gen_start_peer(CtConfig, NodeInfo, Opts) ->
     CrashDump = filename:join(test_server_sup:crash_dump_dir(), lists:concat(["erl_crash_dump.", CrashName])),
     [_ | _] = BeamPath = code:which(?MODULE),
     Args = ["-pa", filename:dirname(BeamPath), "-env", "ERL_CRASH_DUMP", CrashDump | maps:get(args, PeerOpts1)],
-    {ok, Peer, _Node} = peer:start_link(PeerOpts1#{args => Args}),
-
-    StartedPeers =
-        case erlang:get(?PROC_DICT_PEERS_KEY) of
-            undefined -> #{};
-            Peers when is_map(Peers) -> Peers
-        end,
-    erlang:put(?PROC_DICT_PEERS_KEY, StartedPeers#{Peer => NodeInfo}),
-    case maps:get(copy_code_path, Opts, false) of
-        true ->
-            ok = peer:call(Peer, code, add_pathsa, [code:get_path()], ?PEER_BOOTSTRAP_CALL_TIMEOUT_MS);
-        false ->
-            ok
-    end,
+    {ok, Peer, PeerNode} = peer:start_link(PeerOpts1#{args => Args}),
+    OsPid = read_peer_pid(PidFile, ?PEER_BOOT_TIMEOUT_MS div 20),
+    Entry = io_lib:format("~0p.~n", [{pid_to_list(Peer), OsPid, PeerNode}]),
+    ok = file:write_file(filename:join(Scope, os:getpid()), Entry, [append]),
+    file:delete(PidFile),
 
     CompileOpts0 = #{work_dir => WorkDir},
     CompileOpts1 =
@@ -381,6 +403,30 @@ gen_start_peer(CtConfig, NodeInfo, Opts) ->
 
     {ok, Peer, SrcDir, Modules}.
 
+-spec '__initialize_peer__'() -> ok.
+'__initialize_peer__'() ->
+    ?PEER_PID_EVAL ++ AFlags = os:getenv("ERL_AFLAGS", ""),
+    true = os:putenv("ERL_AFLAGS", AFlags),
+    {ok, [[PidFile]]} = init:get_argument(edb_peer_pid_file),
+    TempFile = PidFile ++ ".tmp",
+    ok = file:write_file(TempFile, os:getpid()),
+    ok = file:rename(TempFile, PidFile).
+
+-spec read_peer_pid(PidFile, Retries) -> binary() when
+    PidFile :: binary(),
+    Retries :: non_neg_integer().
+read_peer_pid(PidFile, Retries) ->
+    case file:read_file(PidFile) of
+        {ok, Pid} ->
+            Pid;
+        {error, enoent} when Retries > 0 ->
+            receive
+            after 20 -> read_peer_pid(PidFile, Retries - 1)
+            end;
+        Result ->
+            error({peer_pid_file, PidFile, Result})
+    end.
+
 -spec stop_peer(Peer) -> ok when
     Peer :: peer().
 stop_peer(Peer) ->
@@ -392,34 +438,75 @@ stop_peer(Peer) ->
             ok
     end.
 
--spec stop_all_peers() -> ok.
-stop_all_peers() ->
-    case erlang:get(?PROC_DICT_PEERS_KEY) of
-        undefined ->
-            ok;
-        Peers when is_map(Peers) ->
-            [
-                begin
-                    case NodeInfo of
-                        no_dist ->
+-spec stop_all_peers(Scope) -> ok when
+    Scope :: file:filename_all().
+stop_all_peers(Scope) ->
+    stop_peers_started_by(Scope, os:getpid(), owned).
+
+-spec stop_peers_started_by(Scope, OwnerOsPid, Ownership) -> ok when
+    Scope :: file:filename_all(),
+    OwnerOsPid :: string() | binary(),
+    Ownership :: owned | orphaned.
+stop_peers_started_by(Scope, OwnerOsPid, Ownership) ->
+    File = filename:join(Scope, OwnerOsPid),
+    case file:consult(File) of
+        {ok, Peers} ->
+            lists:foreach(
+                fun({Controller, PeerOsPid, PeerNode}) ->
+                    CleanedUp =
+                        case Ownership of
+                            owned ->
+                                Peer = list_to_pid(Controller),
+                                try
+                                    try
+                                        ok = peer:call(Peer, ?MODULE, '__stop_peer__', [Scope], 15_000)
+                                    after
+                                        gen_server:stop(Peer, normal, 6_000)
+                                    end,
+                                    true
+                                catch
+                                    _:_ -> false
+                                end;
+                            orphaned ->
+                                false
+                        end,
+                    case CleanedUp of
+                        true ->
                             ok;
-                        #{node := Node} ->
-                            % If the node is paused by edb, peer:stop() would silently timeout
-                            % (init:stop() gets blocked, etc) so it will end up just "disconnecting"
-                            % the peer node. The actual node keeps up, though, so we leak
-                            % a OS process on each invocation of the test. So let's ensure the debugger
-                            % is stopped (which resumes every process) to avoid leaking resources
-                            try
-                                erpc:call(Node, edb_server, stop, [], 30_000)
-                            catch
-                                _:_ -> ok
-                            end
+                        false ->
+                            stop_peers_started_by(Scope, PeerOsPid, orphaned)
                     end,
-                    ok = stop_peer(Peer)
-                end
-             || Peer := NodeInfo <- Peers
-            ],
-            erlang:erase(?PROC_DICT_PEERS_KEY),
+                    stop_peer_via_distribution(PeerNode)
+                end,
+                lists:reverse(Peers)
+            ),
+            file:delete(File),
+            ok;
+        {error, enoent} ->
+            ok
+    end.
+
+-spec '__stop_peer__'(Scope) -> ok when
+    Scope :: file:filename_all().
+'__stop_peer__'(Scope) ->
+    % If the node is paused by edb, stopping the peer can close the connection without stopping the VM.
+    case edb_server:find() of
+        undefined -> ok;
+        _ -> edb_server:stop()
+    end,
+    stop_all_peers(Scope).
+
+-spec stop_peer_via_distribution(PeerNode) -> ok when
+    PeerNode :: node().
+stop_peer_via_distribution(PeerNode) ->
+    case lists:member(PeerNode, nodes(connected)) of
+        true ->
+            try
+                erpc:call(PeerNode, erlang, halt, [], 2_000)
+            catch
+                _:_ -> ok
+            end;
+        false ->
             ok
     end.
 

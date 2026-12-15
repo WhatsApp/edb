@@ -114,11 +114,11 @@ all() ->
     ].
 
 init_per_testcase(_TestCase, Config) ->
-    Config1 = edb_test_support:start_debugger_node(Config),
+    Config1 = edb_test_support:start_debugger_node(edb_test_support:new_peer_scope(Config)),
     Config1.
 
-end_per_testcase(_TestCase, _Config) ->
-    edb_test_support:stop_all_peers(),
+end_per_testcase(_TestCase, Config) ->
+    edb_test_support:stop_all_peers(edb_test_support:peer_scope(Config)),
     ok.
 
 % ------------------------------------------------------------------

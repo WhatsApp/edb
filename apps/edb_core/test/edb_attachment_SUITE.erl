@@ -163,11 +163,11 @@ groups() ->
     ].
 
 init_per_testcase(_TestCase, Config0) ->
-    Config1 = edb_test_support:start_debugger_node(Config0),
+    Config1 = edb_test_support:start_debugger_node(edb_test_support:new_peer_scope(Config0)),
     Config1.
-end_per_testcase(_TestCase, _Config) ->
+end_per_testcase(_TestCase, Config) ->
     ok = edb_test_support:stop_event_collector(),
-    ok = edb_test_support:stop_all_peers(),
+    ok = edb_test_support:stop_all_peers(edb_test_support:peer_scope(Config)),
     ok.
 
 test_raises_error_until_attached(Config) ->

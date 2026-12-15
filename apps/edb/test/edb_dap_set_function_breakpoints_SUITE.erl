@@ -23,6 +23,7 @@
 -export([
     suite/0,
     all/0,
+    init_per_testcase/2,
     end_per_testcase/2
 ]).
 
@@ -49,8 +50,11 @@ all() ->
         test_error_function_not_found
     ].
 
-end_per_testcase(_TestCase, _Config) ->
-    edb_test_support:stop_all_peers(),
+init_per_testcase(_TestCase, Config) ->
+    edb_test_support:new_peer_scope(Config).
+
+end_per_testcase(_TestCase, Config) ->
+    edb_test_support:stop_all_peers(edb_test_support:peer_scope(Config)),
     ok.
 
 %%--------------------------------------------------------------------

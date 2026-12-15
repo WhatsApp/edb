@@ -20,6 +20,7 @@
 %% CT callbacks
 -export([
     all/0,
+    init_per_testcase/2,
     end_per_testcase/2
 ]).
 
@@ -40,8 +41,11 @@ all() ->
         test_set_breakpoints_when_source_maps_to_no_modules
     ].
 
-end_per_testcase(_TestCase, _Config) ->
-    edb_test_support:stop_all_peers(),
+init_per_testcase(_TestCase, Config) ->
+    edb_test_support:new_peer_scope(Config).
+
+end_per_testcase(_TestCase, Config) ->
+    edb_test_support:stop_all_peers(edb_test_support:peer_scope(Config)),
     ok.
 
 %%--------------------------------------------------------------------
