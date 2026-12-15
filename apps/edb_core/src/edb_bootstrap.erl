@@ -27,11 +27,6 @@
     reason :: edb:bootstrap_failure()
 }).
 
-%% erlfmt:ignore-begin
-% @fb-only[end= ]: -define(MODULES_USED_FOR_META_DEBUGGING, [waaat]).
--define(MODULES_USED_FOR_META_DEBUGGING, []). % @oss-only
-%% erlfmt:ignore-end
-
 -spec bootstrap_debuggee(Debugger, Subscribers, ReverseAttachCode, PauseAction) ->
     ok | {error, Reason}
 when
@@ -193,12 +188,11 @@ bootstrap_failure_reason(#'__edb_bootstrap_failure__'{reason = Reason}) ->
 get_object_code__debugger_side() ->
     {ok, AllAppModules} = application:get_key(edb_core, modules),
     AppModulesToSkip = (debugger_only_modules())#{?MODULE => []},
-    MetaDebuggingModules = [M || M <- ?MODULES_USED_FOR_META_DEBUGGING, {module, _} <- [code:ensure_loaded(M)]],
     [
         case code:get_object_code(Module) of
             Res = {_, _, _} -> Res
         end
-     || Module <- AllAppModules ++ MetaDebuggingModules,
+     || Module <- AllAppModules,
         not maps:is_key(Module, AppModulesToSkip)
     ].
 
