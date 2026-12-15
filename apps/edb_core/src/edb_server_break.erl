@@ -566,6 +566,7 @@ add_step(Pid, Patterns, VmModule, Line, Breakpoints0) ->
             no_breakpoint_set
     end.
 
+-dialyzer({no_match, [get_targets_for_step_in/2]}). % @oss-only
 -spec get_targets_for_step_in(Vars, TopFrame) ->
     {ok, nonempty_list(mfa())} | {error, edb:step_in_error()}
 when

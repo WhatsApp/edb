@@ -53,6 +53,7 @@
 %% Debug info
 %% --------------------------------------------------------------------
 
+-dialyzer({no_match, [get_debug_info/2]}). % @oss-only
 -spec get_debug_info(Module, Line) -> {ok, Result} | {error, Reason} when
     Module :: module(),
     Line :: pos_integer(),
