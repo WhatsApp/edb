@@ -93,6 +93,7 @@ test_can_pause_and_continue(Config) ->
     ),
 
     wait_for_stopped_event_with_pause_reason(Client),
+    #{success := true} = edb_dap_test_client:continue(Client, #{threadId => ThreadId}),
 
     ok.
 
