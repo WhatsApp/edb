@@ -270,10 +270,10 @@ terminate(Reason, State0) ->
     ok = edb_events:broadcast({terminated, Reason}, State2#state.event_subscribers),
     ok.
 
--spec handle_cast(Request, state()) -> Result when
+-spec handle_cast(Request, State) -> no_return() when
     Request :: cast_request(),
-    Result :: {noreply, state()} | {stop, shutdown, state()}.
-handle_cast(_, _State) ->
+    State :: state().
+handle_cast(_Request, _State) ->
     error(not_implemented).
 
 -spec call(Node :: node(), Request :: call_request()) -> dynamic().
