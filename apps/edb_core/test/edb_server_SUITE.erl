@@ -1245,7 +1245,7 @@ test_original_module_is_reported_in_paused_event_for_line_breakpoint(Config) ->
 
         % Check the paused event - MFA should report the original module
         receive
-            {edb_event, #{subscription := Subscription},
+            {edb_event, #{node := Node, subscription := Subscription},
                 {paused, {breakpoint, _SomePid, {test_module, test_function, 0}, {line, 4}}}} ->
                 ok;
             {edb_event, #{subscription := Subscription}, Other} ->
@@ -1298,7 +1298,7 @@ test_original_module_is_reported_in_paused_event_for_function_breakpoint(Config)
 
         % Check the paused event - MFA should report the original module
         receive
-            {edb_event, #{subscription := Subscription},
+            {edb_event, #{node := Node, subscription := Subscription},
                 {paused, {function_breakpoint, _SomePid, {test_module, test_function, 0}, {line, 4}}}} ->
                 ok;
             {edb_event, #{subscription := Subscription}, Other} ->

@@ -25,7 +25,7 @@
 -export([subscribe/3, subscribe/4]).
 -export([unsubscribe/2, process_down/2]).
 -export([subscriber_pids/1, subscribers/1, subscriptions/1]).
--export([send_to/3, broadcast/2]).
+-export([send_to/3, broadcast/2, broadcast_from/3]).
 
 -export_type([event/0]).
 -export_type([subscription/0]).
@@ -128,7 +128,7 @@ subscriptions(#{subscriptions := Subscriptions}) ->
 send_to(Subscription, Event, #{subscriptions := Subscriptions}) when is_reference(Subscription) ->
     case Subscriptions of
         #{Subscription := {Pid, _MonitorRef}} ->
-            Pid ! {edb_event, #{subscription => Subscription}, Event},
+            Pid ! {edb_event, #{node => node(), subscription => Subscription}, Event},
             ok;
         _ ->
             undefined
@@ -137,6 +137,16 @@ send_to(Subscription, Event, #{subscriptions := Subscriptions}) when is_referenc
 -spec broadcast(Event, Subscribers) -> ok when
     Event :: event(),
     Subscribers :: subscribers().
-broadcast(Event, #{subscriptions := Subscriptions}) ->
-    [Pid ! {edb_event, #{subscription => Subscription}, Event} || Subscription := {Pid, _MonitorRef} <- Subscriptions],
+broadcast(Event, Subscribers) ->
+    broadcast_from(node(), Event, Subscribers).
+
+-spec broadcast_from(Node, Event, Subscribers) -> ok when
+    Node :: node(),
+    Event :: event(),
+    Subscribers :: subscribers().
+broadcast_from(Node, Event, #{subscriptions := Subscriptions}) ->
+    [
+        Pid ! {edb_event, #{node => Node, subscription => Subscription}, Event}
+     || Subscription := {Pid, _MonitorRef} <- Subscriptions
+    ],
     ok.

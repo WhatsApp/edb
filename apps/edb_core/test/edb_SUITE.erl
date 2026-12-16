@@ -374,9 +374,12 @@ end).
 % Test cases for test_subscriptions fixture
 % ------------------------------------------------------------------
 
--define(ASSERT_RECEIVED_EDB_EVENT(Subscription, Event), begin
-    ?expectReceive({edb_event, #{subscription := Subscription}, Event})
-end).
+-define(ASSERT_RECEIVED_EDB_EVENT(Subscription, Event),
+    (fun() ->
+        EventNode = node(),
+        ?expectReceive({edb_event, #{node := EventNode, subscription := Subscription}, Event})
+    end)()
+).
 
 test_can_subscribe_and_unsubscribe(_Config) ->
     {ok, Subscription1} = edb:subscribe(),

@@ -197,7 +197,7 @@ A function-breakpoint may not be added for various reasons:
     | {killed, Reason :: term()}.
 
 -type event_envelope(Event) :: {edb_event, event_metadata(), Event}.
--type event_metadata() :: #{subscription := event_subscription()}.
+-type event_metadata() :: #{node := node(), subscription := event_subscription()}.
 -type event_subscription() :: edb_events:subscription().
 -type event() ::
     {resumed, resumed_event()}
@@ -292,7 +292,7 @@ to receive notifications about the reverse attachment process.
 When the node executes the injected code, it will be forced to become attached, and
 immediately paused.
 
-Subscribers will receive a single event of the form `{edb_event, #{subscription => Subscription}, Event}` where `Event` is:
+Reverse-attach notifications are delivered as `edb:event_envelope(Event)`, where `Event` is one of:
 
 - `{reverse_attach, Ref, {attached, Node}}`: The reverse attachment succeeded, the node is now paused.
 - `{reverse_attach, Ref, {error, Node, {bootstrap_failed, BootstrapFailure}}}`: We tried to bootstrap
@@ -428,8 +428,7 @@ nodes() ->
 -doc """
 Subscribe caller process to receive debugging events from the attached node.
 
-The caller process can then expect messages of type `event_envelope(event())`, with
-the specified subscription in the envelope.
+Each `event_envelope(event())` includes the returned subscription and the affected node, or `nonode@nohost` if there is none.
 A process can  hold multiple subscriptions and can unsubscribe from them individually.
 """.
 -spec subscribe() -> {ok, event_subscription()}.

@@ -428,7 +428,7 @@ test_subscribing_before_attaching_works(Config) ->
 
         % Verify we receive the event from the server
         receive
-            {edb_event, #{subscription := Subscription}, {sync, SyncRef}} ->
+            {edb_event, #{node := Node, subscription := Subscription}, {sync, SyncRef}} ->
                 ok
         after 5000 ->
             error(sync_event_not_received)
@@ -712,16 +712,14 @@ test_reverse_attaching_blocks_further_attachs(Config) ->
 
 test_reverse_attach_fails_after_timeout(Config) ->
     edb_test_support:on_debugger_node(Config, fun() ->
+        {ok, Subscription} = edb:subscribe(),
         {ok, #{reverse_attach_ref := Ref, erl_code_to_inject := _}} = edb:reverse_attach(#{
             name_domain => shortnames,
             timeout => 500
         }),
 
-        % Subscribe to events to receive reverse attach result
-        {ok, Subscription} = edb:subscribe(),
-
-        % No node is started, so waiting fails after 0.5s
-        timeout = wait_reverse_attach_event(Subscription, Ref),
+        % No node is started, so the monitor must send a timeout notification
+        reverse_attach_timeout = wait_reverse_attach_event(Subscription, Ref),
 
         ok
     end).
@@ -831,6 +829,9 @@ test_reverse_attach_additional_node_sends_event(Config) ->
 
         % Wait for the node_attached event for the second node
         {ok, SecondNode} = wait_reverse_attach_event(Subscription, Ref),
+        expect_event_on_node(Subscription, Node1, {paused, pause}),
+        expect_event_on_node(Subscription, SecondNode, {paused, pause}),
+        expect_event_on_node(Subscription, Node1, {resumed, {continue, all}}),
 
         {ok, resumed} = edb:continue(),
 
@@ -1057,7 +1058,7 @@ test_querying_on_a_vanished_node_detaches(Config) ->
     edb_test_support:on_debugger_node(Config, fun() ->
         {ok, #{peer := Peer, node := Node, cookie := Cookie}} = edb_test_support:start_peer_node(Config, #{}),
         ok = edb:attach(#{node => Node, cookie => Cookie}),
-        ok = edb_test_support:start_event_collector(),
+        {ok, Subscription} = edb:subscribe(),
 
         % Sanity check: no errors while attached
         ?assert(is_map(edb:processes([]))),
@@ -1067,11 +1068,7 @@ test_querying_on_a_vanished_node_detaches(Config) ->
         ?assertError(not_attached, edb:processes([])),
 
         % Verify we get a nodedown event
-        ?assertEqual(
-            [{nodedown, Node, connection_closed}],
-            edb_test_support:collected_events()
-        ),
-        ok
+        expect_event_on_node(Subscription, Node, {nodedown, Node, connection_closed})
     end).
 
 test_terminating_detaches(Config) ->
@@ -1297,17 +1294,31 @@ create_test_source_that_spawns_node() ->
     "      ok = edb_test_support:stop_peer(Peer2),       %L10\n"
     "     ok.                                            %L11\n".
 
+-spec expect_event_on_node(Subscription, Node, Event) -> ok when
+    Subscription :: edb:event_subscription(),
+    Node :: node(),
+    Event :: edb:event().
+expect_event_on_node(Subscription, Node, Event) ->
+    receive
+        {edb_event, #{node := Node, subscription := Subscription}, Event} -> ok
+    after 5_000 ->
+        error({event_not_received, Node, Event})
+    end.
+
 -spec wait_reverse_attach_event(Subscription :: edb:event_subscription(), Ref :: reference()) ->
-    {ok, node()} | timeout | {error, node(), {bootstrap_failed, edb:bootstrap_failure()}}.
+    {ok, node()} | reverse_attach_timeout | timeout | {error, node(), {bootstrap_failed, edb:bootstrap_failure()}}.
 wait_reverse_attach_event(Subscription, Ref) ->
     receive
-        {edb_event, #{subscription := Subscription}, {reverse_attach, Ref, {attached, Node}}} ->
+        {edb_event, #{node := Node, subscription := Subscription}, {reverse_attach, Ref, {attached, Node}}} ->
             {ok, Node};
-        {edb_event, #{subscription := Subscription}, {reverse_attach_timeout, Ref}} ->
-            timeout;
-        {edb_event, #{subscription := Subscription}, {reverse_attach, Ref, {error, Node, {bootstrap_failed, Reason}}}} ->
+        {edb_event, #{node := nonode@nohost, subscription := Subscription}, {reverse_attach_timeout, Ref}} ->
+            reverse_attach_timeout;
+        {edb_event, #{node := Node, subscription := Subscription},
+            {reverse_attach, Ref, {error, Node, {bootstrap_failed, Reason}}}} ->
             {error, Node, {bootstrap_failed, Reason}};
-        {edb_event, #{subscription := Subscription}, {reverse_attach, Ref, Unexpected}} ->
-            error({unexpected_reverse_attach, Unexpected})
+        {edb_event, #{subscription := Subscription} = Metadata, {reverse_attach, Ref, Unexpected}} ->
+            error({unexpected_reverse_attach, Metadata, Unexpected});
+        {edb_event, #{subscription := Subscription} = Metadata, {reverse_attach_timeout, Ref}} ->
+            error({unexpected_reverse_attach_timeout, Metadata})
     after 10_000 -> timeout
     end.
