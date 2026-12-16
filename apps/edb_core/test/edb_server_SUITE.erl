@@ -1245,9 +1245,10 @@ test_original_module_is_reported_in_paused_event_for_line_breakpoint(Config) ->
 
         % Check the paused event - MFA should report the original module
         receive
-            {edb_event, Subscription, {paused, {breakpoint, _SomePid, {test_module, test_function, 0}, {line, 4}}}} ->
+            {edb_event, #{subscription := Subscription},
+                {paused, {breakpoint, _SomePid, {test_module, test_function, 0}, {line, 4}}}} ->
                 ok;
-            {edb_event, Subscription, Other} ->
+            {edb_event, #{subscription := Subscription}, Other} ->
                 error({unexpected_event, Other})
         after 5000 ->
             error(~"Timeout waiting for paused event")
@@ -1297,10 +1298,10 @@ test_original_module_is_reported_in_paused_event_for_function_breakpoint(Config)
 
         % Check the paused event - MFA should report the original module
         receive
-            {edb_event, Subscription,
+            {edb_event, #{subscription := Subscription},
                 {paused, {function_breakpoint, _SomePid, {test_module, test_function, 0}, {line, 4}}}} ->
                 ok;
-            {edb_event, Subscription, Other} ->
+            {edb_event, #{subscription := Subscription}, Other} ->
                 error({unexpected_event, Other})
         after 5000 ->
             error(~"Timeout waiting for paused event")

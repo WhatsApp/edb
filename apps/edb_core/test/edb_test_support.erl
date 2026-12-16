@@ -551,11 +551,11 @@ event_collector_loop(Subscription) ->
                 end,
             Go = fun Loop(Acc) ->
                 receive
-                    {edb_event, Subscription, {sync, SyncRef}} ->
+                    {edb_event, #{subscription := Subscription}, {sync, SyncRef}} ->
                         lists:reverse(Acc);
-                    {edb_event, Subscription, Event = {nodedown, _Node, _Reason}} ->
+                    {edb_event, #{subscription := Subscription}, Event = {nodedown, _Node, _Reason}} ->
                         lists:reverse([Event | Acc]);
-                    {edb_event, Subscription, Event} ->
+                    {edb_event, #{subscription := Subscription}, Event} ->
                         Loop([Event | Acc])
                 after ReceiveTimeout ->
                     case ReceiveTimeout of

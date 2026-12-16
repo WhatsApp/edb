@@ -64,7 +64,7 @@ The (new!) Erlang debugger
 -export_type([process_info_field/0, process_info/0, process_status/0, exclusion_reason/0]).
 -export_type([frame_id/0, stack_frame/0, stack_frame_vars/0, value/0, catch_handler/0]).
 -export_type([eval_error/0]).
--export_type([event_envelope/1, event_subscription/0]).
+-export_type([event_envelope/1, event_metadata/0, event_subscription/0]).
 -export_type([event/0, resumed_event/0, paused_event/0, reverse_attachment_event/0]).
 
 -type line() :: pos_integer().
@@ -196,7 +196,8 @@ A function-breakpoint may not be added for various reasons:
     | {exception, #{class := error | exit | throw, reason := term(), stacktrace := erlang:stacktrace()}}
     | {killed, Reason :: term()}.
 
--type event_envelope(Event) :: {edb_event, event_subscription(), Event}.
+-type event_envelope(Event) :: {edb_event, event_metadata(), Event}.
+-type event_metadata() :: #{subscription := event_subscription()}.
 -type event_subscription() :: edb_events:subscription().
 -type event() ::
     {resumed, resumed_event()}
@@ -291,7 +292,7 @@ to receive notifications about the reverse attachment process.
 When the node executes the injected code, it will be forced to become attached, and
 immediately paused.
 
-Subscribers will receive a single event of the form `{edb_event, Subscription, Event}` where `Event` is:
+Subscribers will receive a single event of the form `{edb_event, #{subscription => Subscription}, Event}` where `Event` is:
 
 - `{reverse_attach, Ref, {attached, Node}}`: The reverse attachment succeeded, the node is now paused.
 - `{reverse_attach, Ref, {error, Node, {bootstrap_failed, BootstrapFailure}}}`: We tried to bootstrap
@@ -623,7 +624,7 @@ wait() ->
         false ->
             % Wait for a process to be paused
             receive
-                {edb_event, Subscription, {paused, _}} -> ok
+                {edb_event, #{subscription := Subscription}, {paused, _}} -> ok
             end
     end,
     release_subscription(Subscription),
@@ -872,8 +873,8 @@ release_subscription(Subscription) ->
     ok = unsubscribe(Subscription),
     Go = fun Loop() ->
         receive
-            {edb_event, Subscription, unsubscribed} -> ok;
-            {edb_event, Subscription, _} -> Loop()
+            {edb_event, #{subscription := Subscription}, unsubscribed} -> ok;
+            {edb_event, #{subscription := Subscription}, _} -> Loop()
         end
     end,
     Go().

@@ -375,7 +375,7 @@ end).
 % ------------------------------------------------------------------
 
 -define(ASSERT_RECEIVED_EDB_EVENT(Subscription, Event), begin
-    ?expectReceive({edb_event, Subscription, Event})
+    ?expectReceive({edb_event, #{subscription := Subscription}, Event})
 end).
 
 test_can_subscribe_and_unsubscribe(_Config) ->

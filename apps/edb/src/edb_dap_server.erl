@@ -232,7 +232,7 @@ handle_info_impl(Unexpected, _State) ->
 
 -spec handle_edb_event(Event, state()) -> reaction() when
     Event :: edb:event_envelope(edb:event()).
-handle_edb_event({edb_event, Subscription, Event}, State0 = #{subscription := Subscription}) ->
+handle_edb_event({edb_event, #{subscription := Subscription}, Event}, State0 = #{subscription := Subscription}) ->
     ?LOG_DEBUG("Handle event: ~p", [Event]),
     edb_dap_internal_events:handle_edb_event(Event, State0);
 handle_edb_event(UnexpectedEvent, State0) ->

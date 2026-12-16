@@ -128,7 +128,7 @@ subscriptions(#{subscriptions := Subscriptions}) ->
 send_to(Subscription, Event, #{subscriptions := Subscriptions}) when is_reference(Subscription) ->
     case Subscriptions of
         #{Subscription := {Pid, _MonitorRef}} ->
-            Pid ! {edb_event, Subscription, Event},
+            Pid ! {edb_event, #{subscription => Subscription}, Event},
             ok;
         _ ->
             undefined
@@ -138,5 +138,5 @@ send_to(Subscription, Event, #{subscriptions := Subscriptions}) when is_referenc
     Event :: event(),
     Subscribers :: subscribers().
 broadcast(Event, #{subscriptions := Subscriptions}) ->
-    [Pid ! {edb_event, Subscription, Event} || Subscription := {Pid, _MonitorRef} <- Subscriptions],
+    [Pid ! {edb_event, #{subscription => Subscription}, Event} || Subscription := {Pid, _MonitorRef} <- Subscriptions],
     ok.

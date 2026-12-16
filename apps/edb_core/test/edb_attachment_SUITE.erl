@@ -428,7 +428,7 @@ test_subscribing_before_attaching_works(Config) ->
 
         % Verify we receive the event from the server
         receive
-            {edb_event, Subscription, {sync, SyncRef}} ->
+            {edb_event, #{subscription := Subscription}, {sync, SyncRef}} ->
                 ok
         after 5000 ->
             error(sync_event_not_received)
@@ -1301,13 +1301,13 @@ create_test_source_that_spawns_node() ->
     {ok, node()} | timeout | {error, node(), {bootstrap_failed, edb:bootstrap_failure()}}.
 wait_reverse_attach_event(Subscription, Ref) ->
     receive
-        {edb_event, Subscription, {reverse_attach, Ref, {attached, Node}}} ->
+        {edb_event, #{subscription := Subscription}, {reverse_attach, Ref, {attached, Node}}} ->
             {ok, Node};
-        {edb_event, Subscription, {reverse_attach_timeout, Ref}} ->
+        {edb_event, #{subscription := Subscription}, {reverse_attach_timeout, Ref}} ->
             timeout;
-        {edb_event, Subscription, {reverse_attach, Ref, {error, Node, {bootstrap_failed, Reason}}}} ->
+        {edb_event, #{subscription := Subscription}, {reverse_attach, Ref, {error, Node, {bootstrap_failed, Reason}}}} ->
             {error, Node, {bootstrap_failed, Reason}};
-        {edb_event, Subscription, {reverse_attach, Ref, Unexpected}} ->
+        {edb_event, #{subscription := Subscription}, {reverse_attach, Ref, Unexpected}} ->
             error({unexpected_reverse_attach, Unexpected})
     after 10_000 -> timeout
     end.
