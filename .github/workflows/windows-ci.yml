@@ -1,0 +1,149 @@
+name: Windows CI
+# OTP 30 is unreleased, and the Windows binary-stdio fix (erlang/otp#10258)
+# exists only on OTP master, so this job builds OTP from a pinned master SHA,
+# until we can add otp 30 to the build matrix
+on:
+  push:
+    branches:
+      - '*'
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+jobs:
+  build-windows:
+    name: Build and test (Windows, OTP master)
+    runs-on: windows-2025
+    # Cancel superseded runs on the same branch: pushes during iteration only
+    # need the latest result.
+    concurrency:
+      group: ci-windows-${{ github.ref }}
+      cancel-in-progress: true
+    env:
+      OTP_MASTER_SHA: '52bcd9336f786b22901e69b275af0c771a3ddb7f' # master as of 2026-12-10
+      OPENSSL_VERSION: 3.5.10
+      OPENSSL_INSTALLER: Win64OpenSSL
+      OPENSSL_SHA256: 82b2733923963de7082a91d81500f9554b9eb892d80a31a2d7e5cb82ba5dbbdc
+      # We need to build rebar3 to ensure it works with OTP from master
+      REBAR3_URL: https://s3.amazonaws.com/rebar3-nightly/rebar3
+      # We build otp and make a release, that we can then cache
+      OTP_RELEASE_DIR: otp-release
+    defaults:
+      run:
+        shell: wsl-bash {0}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Restore cached OTP release
+        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: otp-release
+          key: otp-release-win64-master-${{ env.OTP_MASTER_SHA }}
+      # actions/cache does not reliably report cache-hit on Windows, so check
+      # for the finished release directly (same trick as erlang/otp's own CI).
+      - name: Check OTP cache contents
+        id: otp-check
+        shell: pwsh
+        run: |
+          if (Test-Path otp-release\bin\erl.exe) { Add-Content $env:GITHUB_OUTPUT "hit=true" } else { Add-Content $env:GITHUB_OUTPUT "hit=false" }
+      - name: Set up WSL
+        if: steps.otp-check.outputs.hit != 'true'
+        uses: Vampire/setup-wsl@4c48163d9f981914dd8caa0fc335fe19cca5bff4 # v7.2.0
+        with:
+          distribution: Ubuntu-18.04
+      # A git checkout on Windows would convert shell scripts and Makefiles
+      # to CRLF (actions/checkout enables autocrlf), breaking their
+      # shebangs (`/bin/sh^M: bad interpreter`) under WSL. The source
+      # tarball preserves LF endings, mirroring erlang/otp's own CI.
+      - name: Download OTP master sources
+        if: steps.otp-check.outputs.hit != 'true'
+        shell: pwsh
+        run: |
+          $ProgressPreference = 'SilentlyContinue'
+          $tarball = Join-Path $env:RUNNER_TEMP 'otp-src.tar.gz'
+          Invoke-WebRequest "https://github.com/erlang/otp/archive/${{ env.OTP_MASTER_SHA }}.tar.gz" -OutFile $tarball
+          tar.exe -xzf $tarball
+          Move-Item "otp-${{ env.OTP_MASTER_SHA }}" otp
+      - name: Skip unneeded GUI applications
+        if: steps.otp-check.outputs.hit != 'true'
+        run: |
+          # wx, Java and ODBC are disabled via configure flags below. These
+          # four GUI tools have no --without-* configure option, so skip
+          # them the same way configure itself does
+          cd otp
+          for app in debugger observer et reltool; do
+            echo "edb CI: GUI application, needs wx which is disabled" > lib/$app/SKIP
+          done
+      - name: Install WSL build dependencies
+        if: steps.otp-check.outputs.hit != 'true'
+        run: apt update && apt install -y make autoconf unzip
+      - name: Install OpenSSL
+        if: steps.otp-check.outputs.hit != 'true'
+        shell: pwsh
+        env:
+          OPENSSL_INSTALLER: ${{ env.OPENSSL_INSTALLER }}
+          OPENSSL_SHA256: ${{ env.OPENSSL_SHA256 }}
+        run: |
+          $version = $env:OPENSSL_VERSION.Replace('.', '_')
+          $file = "$($env:OPENSSL_INSTALLER)-$version.exe"
+          $dir = Join-Path $env:GITHUB_WORKSPACE 'openssl-installer'
+          $installer = Join-Path $dir $file
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          $ProgressPreference = 'SilentlyContinue'
+          Invoke-WebRequest "https://slproweb.com/download/$file" -OutFile $installer
+          $actualHash = (Get-FileHash $installer -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actualHash -ne $env:OPENSSL_SHA256.ToLowerInvariant()) {
+              throw "Unexpected OpenSSL installer hash: $actualHash"
+          }
+          $process = Start-Process $installer -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-','/DIR=C:\OpenSSL-Win64' -Wait -PassThru
+          if ($process.ExitCode -ne 0) {
+              throw "OpenSSL installer failed with exit code $($process.ExitCode)"
+          }
+      - name: Build OTP
+        if: steps.otp-check.outputs.hit != 'true'
+        run: |
+          cd otp
+          export ERL_TOP=`pwd`
+          export MAKEFLAGS=-j$(($(nproc) + 2))
+          eval `./otp_build env_win32 x64`
+          ./otp_build configure --with-ssl=/mnt/c/OpenSSL-Win64 --disable-dynamic-ssl-lib --without-wx --without-javac --without-odbc
+          ./otp_build boot -a
+          ./otp_build release -a "$PWD/../${{ env.OTP_RELEASE_DIR }}"
+          "$PWD/../${{ env.OTP_RELEASE_DIR }}/Install.exe" -s
+      - name: Add OTP to PATH
+        shell: pwsh
+        run: Add-Content $env:GITHUB_PATH "$pwd\${{ env.OTP_RELEASE_DIR }}\bin"
+      - name: Install rebar3
+        shell: pwsh
+        timeout-minutes: 15
+        run: |
+          $ProgressPreference = 'SilentlyContinue'
+          Invoke-WebRequest "${{ env.REBAR3_URL }}" -OutFile "$env:GITHUB_WORKSPACE\rebar3"
+          escript "$env:GITHUB_WORKSPACE\rebar3" version
+      - name: Compile
+        shell: pwsh
+        timeout-minutes: 20
+        run: escript "$env:GITHUB_WORKSPACE\rebar3" compile
+      - name: Escriptize
+        shell: pwsh
+        timeout-minutes: 10
+        run: escript "$env:GITHUB_WORKSPACE\rebar3" escriptize
+      - name: Test
+        shell: pwsh
+        timeout-minutes: 60
+        env:
+          ERL_COMPILER_OPTIONS: "[nowarn_deprecated_function, nowarn_deprecated_catch]"
+        run: escript "$env:GITHUB_WORKSPACE\rebar3" ct
+      - name: Upload CT logs
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: windows-ct-logs
+          path: _build/test/logs
+          retention-days: 7
+      - name: Save OTP release cache
+        if: always() && steps.otp-check.outputs.hit != 'true'
+        uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: otp-release
+          key: otp-release-win64-master-${{ env.OTP_MASTER_SHA }}
