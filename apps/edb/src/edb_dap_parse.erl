@@ -229,5 +229,5 @@ human_readable_error_1({missing, Field}) when is_atom(Field) ->
 human_readable_error_1({unexpected, [Field | _]}) when is_atom(Field) ->
     io_lib:format("unexpected field: '~s'", [Field]);
 human_readable_error_1({fields, Fields, Error}) when is_list(Fields) ->
-    FieldsPath = string:join([atom_to_list(Field) || Field <- Fields, is_atom(Field)], "."),
+    FieldsPath = lists:join(".", [atom_to_list(Field) || Field <- Fields, is_atom(Field)]),
     [io_lib:format("on field '~s': ", [FieldsPath]), human_readable_error_1(Error)].
