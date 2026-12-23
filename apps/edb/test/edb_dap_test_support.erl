@@ -26,7 +26,7 @@
 -export([set_breakpoints/3]).
 -export([spawn_and_wait_for_bp/3, wait_for_bp/1]).
 -export([configure/2]).
--export([get_stack_trace/2, get_scopes/2, get_variables/2]).
+-export([get_scopes/2, get_variables/2]).
 -export([get_top_frame/2]).
 
 -export_type([client/0, peer/0]).

@@ -32,9 +32,6 @@
 %% Event collection
 -export([start_event_collector/0, collected_events/0, stop_event_collector/0, event_collector_send_sync/0]).
 
-%% Conversions
--export([file_name_all_to_string/1, file_name_all_to_binary/1, safe_string_to_binary/1]).
-
 %% Debugger node utils
 -export([start_debugger_node/1, on_debugger_node/2]).
 
