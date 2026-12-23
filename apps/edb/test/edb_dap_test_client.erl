@@ -24,7 +24,7 @@ This module tests the DAP server end-to-end.
 
 -behaviour(gen_server).
 
--export([start_link/2, start_link/3]).
+-export([start_link/3]).
 
 -export([
     initialize/2,
@@ -74,10 +74,6 @@ This module tests the DAP server end-to-end.
 -type client() :: pid().
 
 -type request_no_seq() :: #{type := request, command := edb_dap:command(), arguments => edb_dap:arguments()}.
-
--spec start_link(file:filename_all(), [string()]) -> {ok, pid()}.
-start_link(Executable, Args) ->
-    start_link(Executable, Args, []).
 
 -spec start_link(file:filename_all(), [string()], [{string(), string()}]) -> {ok, pid()}.
 start_link(Executable, Args, Env) ->
