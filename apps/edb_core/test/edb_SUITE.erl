@@ -2961,18 +2961,21 @@ test_step_in_on_erlang_apply(_Config) ->
 
 test_step_in_on_external_fun_var(_Config) ->
     Fun = call_fun_var,
+    % elp:ignore W0017 (undefined_function) - Module exists in test data
     Args = [test_step_in:make_external_fun()],
     LineCallingF = 59,
     gen_test_step_in_success_calling_foo0(Fun, Args, LineCallingF).
 
 test_step_in_on_local_fun_var(_Config) ->
     Fun = call_fun_var,
+    % elp:ignore W0017 (undefined_function) - Module exists in test data
     Args = [test_step_in:make_local_fun()],
     LineCallingF = 59,
     gen_test_step_in_success_calling_foo0(Fun, Args, LineCallingF).
 
 test_step_in_on_closure_var(_Config) ->
     Fun = call_fun_var,
+    % elp:ignore W0017 (undefined_function) - Module exists in test data
     Args = [test_step_in:make_closure()],
     LineCallingF = 59,
     % Closures step into the synthesized closure function (not foo/1 directly),
@@ -2982,6 +2985,7 @@ test_step_in_on_closure_var(_Config) ->
 test_step_in_fails_if_var_not_a_fun(_Config) ->
     M = test_step_in,
     Fun = call_fun_var,
+    % elp:ignore W0017 (undefined_function) - Module exists in test data
     Args = [test_step_in:make_not_a_fun()],
     LineCallingF = 59,
 
