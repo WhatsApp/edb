@@ -392,8 +392,9 @@ test_attach_validates_args(Config) ->
 
         % eqwalizer:ignore - testing bad input handling
         ?assertError({badarg, {unknown, [foo]}}, edb:attach(Args#{foo => bar})),
+        BadArgs = Args#{foo => bar, hey => ho},
         % eqwalizer:ignore - testing bad input handling
-        ?assertError({badarg, {unknown, [foo, hey]}}, edb:attach(Args#{foo => bar, hey => ho})),
+        ?assertError({badarg, {unknown, U}} when U =:= [foo, hey] orelse U =:= [hey, foo], edb:attach(BadArgs)),
         ok
     end).
 
@@ -781,8 +782,9 @@ test_reverse_attach_validates_args(Config) ->
 
         % eqwalizer:ignore - testing bad input handling
         ?assertError({badarg, {unknown, [foo]}}, edb:reverse_attach(Args#{foo => bar})),
+        BadArgs = Args#{foo => bar, hey => ho},
         % eqwalizer:ignore - testing bad input handling
-        ?assertError({badarg, {unknown, [foo, hey]}}, edb:reverse_attach(Args#{foo => bar, hey => ho})),
+        ?assertError({badarg, {unknown, U}} when U =:= [foo, hey] orelse U =:= [hey, foo], edb:reverse_attach(BadArgs)),
 
         ok
     end).
