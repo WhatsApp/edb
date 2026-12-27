@@ -931,7 +931,7 @@ test_excluded_processes_reports_excluded_processes(_Config) ->
 
     % Non-excluded processes are not reported
 
-    ?assertMatch(
+    ?assertEqual(
         #{},
         maps:with(
             [UnrelatedPid, NameablePid2, DummyApp2Pid, DummyApp2SupPid],
