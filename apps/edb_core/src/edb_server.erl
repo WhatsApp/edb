@@ -107,7 +107,7 @@ start() ->
 
 -spec stop() -> ok.
 stop() ->
-    ok = gen_server:stop(?MODULE).
+    gen_server:stop(?MODULE).
 
 -spec find() -> pid() | undefined.
 find() ->
@@ -267,7 +267,7 @@ terminate(Reason, State0) ->
     State1 = State0#state{breakpoints = Breakpoints1},
 
     {ok, _ActuallyResumed, State2} = resume_processes(all, termination, State1),
-    ok = edb_events:broadcast({terminated, Reason}, State2#state.event_subscribers),
+    edb_events:broadcast({terminated, Reason}, State2#state.event_subscribers),
     ok.
 
 -spec handle_cast(Request, State) -> no_return() when
@@ -461,7 +461,7 @@ breakpoint_event_impl(Pid, BpMFA = {BpModule, _, _}, Line, Resume, State0) ->
                                     edb_server_process:try_resume_process(Pid),
                                     {step, Pid}
                             end,
-                        ok = edb_events:broadcast(
+                        edb_events:broadcast(
                             {paused, PausedEvent},
                             State2#state.event_subscribers
                         ),
@@ -707,7 +707,7 @@ pause_impl(State0) ->
                 Universe = erlang:processes(),
                 UnsuspendablePids = get_excluded_processes(Universe, State0),
                 {ok, State1} = suspend_all_processes(Universe, UnsuspendablePids, State0),
-                ok = edb_events:broadcast({paused, pause}, State0#state.event_subscribers),
+                edb_events:broadcast({paused, pause}, State0#state.event_subscribers),
                 State1
         end,
     {reply, ok, State2}.
@@ -1122,9 +1122,9 @@ resume_processes(Targets, Reason, State0) ->
         _ when map_size(ActuallyResumed) =:= 0 ->
             ok;
         all when Reason =:= continue; Reason =:= termination ->
-            ok = edb_events:broadcast({resumed, {Reason, all}}, Subs);
+            edb_events:broadcast({resumed, {Reason, all}}, Subs);
         _ when Reason =:= excluded ->
-            ok = edb_events:broadcast({resumed, {Reason, ActuallyResumed}}, Subs)
+            edb_events:broadcast({resumed, {Reason, ActuallyResumed}}, Subs)
     end,
 
     {ok, ActuallyResumed, State1}.

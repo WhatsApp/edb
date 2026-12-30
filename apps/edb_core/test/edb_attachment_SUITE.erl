@@ -166,8 +166,8 @@ init_per_testcase(_TestCase, Config0) ->
     Config1 = edb_test_support:start_debugger_node(edb_test_support:new_peer_scope(Config0)),
     Config1.
 end_per_testcase(_TestCase, Config) ->
-    ok = edb_test_support:stop_event_collector(),
-    ok = edb_test_support:stop_all_peers(edb_test_support:peer_scope(Config)),
+    edb_test_support:stop_event_collector(),
+    edb_test_support:stop_all_peers(edb_test_support:peer_scope(Config)),
     ok.
 
 test_raises_error_until_attached(Config) ->
@@ -1046,7 +1046,7 @@ test_reverse_attach_original_node_goes_down_second_remains(Config) ->
         {ok, SecondNode} = wait_reverse_attach_event(Subscription, Ref),
         ?assertEqual(#{Node1 => [], SecondNode => []}, edb:nodes()),
 
-        ok = edb_test_support:stop_peer(Peer1),
+        edb_test_support:stop_peer(Peer1),
         ?assertEqual(#{SecondNode => []}, edb:nodes()),
 
         ok
@@ -1066,7 +1066,7 @@ test_querying_on_a_vanished_node_detaches(Config) ->
         ?assert(is_map(edb:processes([]))),
 
         % Kill the node, we will be detached
-        ok = edb_test_support:stop_peer(Peer),
+        edb_test_support:stop_peer(Peer),
         ?assertError(not_attached, edb:processes([])),
 
         % Verify we get a nodedown event
@@ -1082,7 +1082,7 @@ test_terminating_detaches(Config) ->
         ?assertEqual(Node, edb:attached_node()),
 
         % We error after stopping the session
-        ok = edb:terminate(),
+        edb:terminate(),
         ?assertError(not_attached, edb:attached_node()),
 
         % No errors if we re-attach
@@ -1102,7 +1102,7 @@ test_terminating_on_a_vanished_node_detaches(Config) ->
         ?assertEqual(Node, edb:attached_node()),
 
         % Kill the peer node, we now fail to stop
-        ok = edb_test_support:stop_peer(Peer),
+        edb_test_support:stop_peer(Peer),
 
         ?assertError(not_attached, edb:terminate()),
         ?assertError(not_attached, edb:attached_node()),
@@ -1113,7 +1113,7 @@ test_detaching_unsubscribes(Config) ->
     edb_test_support:on_debugger_node(Config, fun() ->
         {ok, #{node := Node, cookie := Cookie}} = edb_test_support:start_peer_node(Config, #{}),
         edb:attach(#{node => Node, cookie => Cookie}),
-        ok = edb_test_support:start_event_collector(),
+        edb_test_support:start_event_collector(),
 
         ok = edb:detach(),
 
@@ -1131,7 +1131,7 @@ test_reattaching_to_non_existent_node_doesnt_detach(Config) ->
         {ok, #{node := Node, cookie := Cookie}} = edb_test_support:start_peer_node(Config, #{}),
 
         ok = edb:attach(#{node => Node, cookie => Cookie}),
-        ok = edb_test_support:start_event_collector(),
+        edb_test_support:start_event_collector(),
 
         % Let the event collector get an event
         {ok, SyncRef1} = edb_test_support:event_collector_send_sync(),
@@ -1169,7 +1169,7 @@ test_reattaching_to_same_node_doesnt_detach(Config) ->
         ok = edb:attach(#{node => Node, cookie => Cookie}),
         ?assertEqual(Node, edb:attached_node()),
 
-        ok = edb_test_support:start_event_collector(),
+        edb_test_support:start_event_collector(),
 
         % Let the event collector get an event
         {ok, SyncRef1} = edb_test_support:event_collector_send_sync(),
@@ -1211,7 +1211,7 @@ test_reattaching_to_different_node_detaches_from_old_node(Config) ->
         ok = edb:attach(#{node => Node1, cookie => Cookie}),
         ?assertEqual(Node1, edb:attached_node()),
 
-        ok = edb_test_support:start_event_collector(),
+        edb_test_support:start_event_collector(),
 
         % Let the event collector get an event
         {ok, SyncRef} = edb_test_support:event_collector_send_sync(),
@@ -1237,7 +1237,7 @@ test_reverse_attaching_to_a_node_detaches_from_old_node(Config) ->
         ok = edb:attach(#{node => Node1, cookie => Cookie}),
         ?assertEqual(Node1, edb:attached_node()),
 
-        ok = edb_test_support:start_event_collector(),
+        edb_test_support:start_event_collector(),
 
         % Let the event collector get an event
         {ok, SyncRef} = edb_test_support:event_collector_send_sync(),

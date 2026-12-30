@@ -257,7 +257,7 @@ handle_cast({request_received, Request}, State) ->
 handle_cast({response_received, Response}, #{requests := Requests} = State) ->
     #{request_seq := Seq} = Response,
     {value, {Seq, Client}, NewRequests} = lists:keytake(Seq, 1, Requests),
-    ok = gen_server:reply(Client, Response),
+    gen_server:reply(Client, Response),
     {noreply, State#{requests => NewRequests}}.
 
 -spec handle_info(term(), state()) -> {noreply, state()} | {stop, normal, state()}.

@@ -77,19 +77,19 @@ start_link() ->
 send_response(OriginalRequest, Response) ->
     #{command := Command, seq := RequestSeq} = OriginalRequest,
     Payload = Response#{type => response, request_seq => RequestSeq, command => Command},
-    ok = gen_server:cast(?SERVER, {send, Payload}).
+    gen_server:cast(?SERVER, {send, Payload}).
 
 -spec send_reverse_request(Request) -> ok when
     Request :: edb_dap_reverse_request:request().
 send_reverse_request(Request) ->
     Payload = Request#{type => request},
-    ok = gen_server:cast(?SERVER, {send, Payload}).
+    gen_server:cast(?SERVER, {send, Payload}).
 
 -spec send_event(Event) -> ok when
     Event :: edb_dap_event:event().
 send_event(Event) ->
     Payload = Event#{type => event},
-    ok = gen_server:cast(?SERVER, {send, Payload}).
+    gen_server:cast(?SERVER, {send, Payload}).
 
 %%%---------------------------------------------------------------------------------
 %%% Callbacks

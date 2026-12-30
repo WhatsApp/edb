@@ -79,7 +79,7 @@ parse_arguments(Args) ->
     Args :: arguments().
 handle(State, Args) ->
     try
-        ok = edb:terminate()
+        edb:terminate()
     catch
         error:not_attached ->
             ok

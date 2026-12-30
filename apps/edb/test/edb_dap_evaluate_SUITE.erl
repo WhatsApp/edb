@@ -75,7 +75,7 @@ test_evaluate_simple_variable(Config) ->
                 ]}
             ]
         }),
-    ok = edb_dap_test_support:configure(Client, [{FooSrc, [{line, 4}]}]),
+    edb_dap_test_support:configure(Client, [{FooSrc, [{line, 4}]}]),
     {ok, _ThreadId, ST} = edb_dap_test_support:spawn_and_wait_for_bp(Client, Peer, {foo, go, [42, 7]}),
     case ST of
         [#{id := TopFrameId} | _] ->
@@ -106,7 +106,7 @@ test_evaluate_complex_expression(Config) ->
                 ]}
             ]
         }),
-    ok = edb_dap_test_support:configure(Client, [{FooSrc, [{line, 4}]}]),
+    edb_dap_test_support:configure(Client, [{FooSrc, [{line, 4}]}]),
     {ok, _ThreadId, ST} = edb_dap_test_support:spawn_and_wait_for_bp(Client, Peer, {foo, go, [42, 7]}),
     case ST of
         [#{id := TopFrameId} | _] ->
@@ -137,7 +137,7 @@ test_evaluate_exception(Config) ->
                 ]}
             ]
         }),
-    ok = edb_dap_test_support:configure(Client, [{FooSrc, [{line, 4}]}]),
+    edb_dap_test_support:configure(Client, [{FooSrc, [{line, 4}]}]),
     {ok, _ThreadId, ST} = edb_dap_test_support:spawn_and_wait_for_bp(Client, Peer, {foo, go, [42, 7]}),
     case ST of
         [#{id := TopFrameId} | _] ->
@@ -165,7 +165,7 @@ test_evaluate_compile_error(Config) ->
                 ]}
             ]
         }),
-    ok = edb_dap_test_support:configure(Client, [{FooSrc, [{line, 4}]}]),
+    edb_dap_test_support:configure(Client, [{FooSrc, [{line, 4}]}]),
     {ok, _ThreadId, ST} = edb_dap_test_support:spawn_and_wait_for_bp(Client, Peer, {foo, go, [42, 7]}),
     case ST of
         [#{id := TopFrameId} | _] ->
@@ -208,7 +208,7 @@ test_evaluate_structured_result(Config) ->
                 ]}
             ]
         }),
-    ok = edb_dap_test_support:configure(Client, [{FooSrc, [{line, 5}]}]),
+    edb_dap_test_support:configure(Client, [{FooSrc, [{line, 5}]}]),
     {ok, _ThreadId, ST} = edb_dap_test_support:spawn_and_wait_for_bp(
         Client, Peer, {foo, go, [[1, 2, 3], #{life => 42}]}
     ),
@@ -307,7 +307,7 @@ test_evaluate_clipboard_context_returns_value_in_full(Config) ->
                 ]}
             ]
         }),
-    ok = edb_dap_test_support:configure(Client, [{FooSrc, [{line, 5}]}]),
+    edb_dap_test_support:configure(Client, [{FooSrc, [{line, 5}]}]),
     {ok, _ThreadId, ST} = edb_dap_test_support:spawn_and_wait_for_bp(Client, Peer, {foo, go, []}),
     case ST of
         [#{id := TopFrameId} | _] ->

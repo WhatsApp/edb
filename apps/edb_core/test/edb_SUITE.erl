@@ -327,7 +327,7 @@ init_per_testcase(_Case, Config) ->
 end_per_testcase(_Case, _Config) ->
     edb_test_support:stop_event_collector(),
     try
-        ok = edb:terminate()
+        edb:terminate()
     catch
         error:not_attached -> ok
     end,

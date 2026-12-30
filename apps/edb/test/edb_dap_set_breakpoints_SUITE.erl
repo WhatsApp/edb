@@ -65,7 +65,7 @@ test_error_set_breakpoint_bad_line(Config) ->
                 ]}
             ]
         }),
-    ok = edb_dap_test_support:configure(Client, []),
+    edb_dap_test_support:configure(Client, []),
 
     Response = edb_dap_test_client:set_breakpoints(Client, #{
         source => #{path => FooSrc},
@@ -125,7 +125,7 @@ test_error_set_breakpoint_bad_line(Config) ->
 
 test_error_set_breakpoint_unknown_module(Config) ->
     {ok, Client, #{}} = edb_dap_test_support:start_session_via_launch(Config, #{}),
-    ok = edb_dap_test_support:configure(Client, []),
+    edb_dap_test_support:configure(Client, []),
 
     Response = edb_dap_test_client:set_breakpoints(Client, #{
         source => #{path => ~"/blah/blah/foo.erl"},

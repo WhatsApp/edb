@@ -212,7 +212,7 @@ test_handles_disconnect_request_via_launch_can_spare_debuggee(Config) ->
 
 test_terminates_when_node_goes_down(Config) ->
     {ok, Client, #{peer := Peer}} = edb_dap_test_support:start_session_via_launch(Config, #{}),
-    ok = edb_dap_test_support:configure(Client, []),
+    edb_dap_test_support:configure(Client, []),
 
     edb_test_support:stop_peer(Peer),
 
@@ -229,7 +229,7 @@ test_terminates_when_node_goes_down_while_configuring(Config) ->
 
     edb_test_support:stop_peer(Peer),
 
-    ok = edb_dap_test_support:configure(Client, []),
+    edb_dap_test_support:configure(Client, []),
 
     {ok, ExitedEvent} = edb_dap_test_client:wait_for_event(~"exited", Client),
     ?assertMatch([#{event := ~"exited", body := #{exitCode := 0}}], ExitedEvent),

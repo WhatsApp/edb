@@ -82,7 +82,7 @@ test_next_works(Config) ->
                 ]}
             ]
         }),
-    ok = edb_dap_test_support:configure(Client, [{FooSrc, [{line, 4}]}]),
+    edb_dap_test_support:configure(Client, [{FooSrc, [{line, 4}]}]),
     {ok, ThreadId, ST0} = edb_dap_test_support:spawn_and_wait_for_bp(Client, Peer, {foo, go, []}),
 
     % Sanity-check: we are on line 4
@@ -133,7 +133,7 @@ test_step_out_works(Config) ->
                 ]}
             ]
         }),
-    ok = edb_dap_test_support:configure(Client, [{FooSrc, [{line, 12}]}]),
+    edb_dap_test_support:configure(Client, [{FooSrc, [{line, 12}]}]),
     {ok, ThreadId, ST0} = edb_dap_test_support:spawn_and_wait_for_bp(Client, Peer, {foo, go, []}),
 
     % Sanity-check: we are on line 12
@@ -171,7 +171,7 @@ test_step_in_works(Config) ->
                 ]}
             ]
         }),
-    ok = edb_dap_test_support:configure(Client, [{FooSrc, [{line, 4}]}]),
+    edb_dap_test_support:configure(Client, [{FooSrc, [{line, 4}]}]),
     {ok, ThreadId, ST0} = edb_dap_test_support:spawn_and_wait_for_bp(Client, Peer, {foo, go, []}),
 
     % Sanity-check: we are on line 4
@@ -200,7 +200,7 @@ test_stepping_errors_if_process_not_paused(Config) ->
                 ]}
             ]
         }),
-    ok = edb_dap_test_support:configure(Client, [{FooSrc, [{line, 4}]}]),
+    edb_dap_test_support:configure(Client, [{FooSrc, [{line, 4}]}]),
     {ok, ThreadId, _ST0} = edb_dap_test_support:spawn_and_wait_for_bp(Client, Peer, {foo, go, []}),
 
     ContinueResponse = edb_dap_test_client:continue(Client, #{threadId => ThreadId}),
@@ -256,7 +256,7 @@ test_step_in_errors_on_wrong_target(Config) ->
                 ]}
             ]
         }),
-    ok = edb_dap_test_support:configure(Client, [{FooSrc, [{line, 4}]}]),
+    edb_dap_test_support:configure(Client, [{FooSrc, [{line, 4}]}]),
     {ok, ThreadId, _ST0} = edb_dap_test_support:spawn_and_wait_for_bp(Client, Peer, {foo, go, []}),
 
     StepInResponse = edb_dap_test_client:step_in(Client, #{threadId => ThreadId}),
@@ -286,7 +286,7 @@ test_step_in_error_on_module_not_found(Config) ->
                 ]}
             ]
         }),
-    ok = edb_dap_test_support:configure(Client, [{FooSrc, [{line, 4}]}]),
+    edb_dap_test_support:configure(Client, [{FooSrc, [{line, 4}]}]),
     {ok, ThreadId, _ST0} = edb_dap_test_support:spawn_and_wait_for_bp(Client, Peer, {foo, go, []}),
 
     StepInResponse = edb_dap_test_client:step_in(Client, #{threadId => ThreadId}),
@@ -316,7 +316,7 @@ test_step_in_error_on_function_not_found(Config) ->
                 ]}
             ]
         }),
-    ok = edb_dap_test_support:configure(Client, [{FooSrc, [{line, 4}]}]),
+    edb_dap_test_support:configure(Client, [{FooSrc, [{line, 4}]}]),
     {ok, ThreadId, _ST0} = edb_dap_test_support:spawn_and_wait_for_bp(Client, Peer, {foo, go, []}),
 
     StepInResponse = edb_dap_test_client:step_in(Client, #{threadId => ThreadId}),

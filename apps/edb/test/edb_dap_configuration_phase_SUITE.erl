@@ -83,7 +83,7 @@ test_setting_breakpoints_work_before_and_after_configuration(Config) ->
         }),
 
     % Set an initial breakpoint during configuration
-    ok = edb_dap_test_support:set_breakpoints(Client, FooSrc, [5]),
+    edb_dap_test_support:set_breakpoints(Client, FooSrc, [5]),
 
     % Finish configuration
     #{success := true} = edb_dap_test_client:configuration_done(Client),
@@ -93,7 +93,7 @@ test_setting_breakpoints_work_before_and_after_configuration(Config) ->
         edb_dap_test_support:spawn_and_wait_for_bp(Client, Peer, {foo, go, []}),
 
     % Set a new breakpoint on another line and check we get that breakpoint
-    ok = edb_dap_test_support:set_breakpoints(Client, FooSrc, [8]),
+    edb_dap_test_support:set_breakpoints(Client, FooSrc, [8]),
     #{success := true} = edb_dap_test_client:continue(Client, #{threadId => ThreadId}),
     {ok, ThreadId, [#{line := 8, name := ~"foo:keep_going/0"} | _]} = edb_dap_test_support:wait_for_bp(Client),
 

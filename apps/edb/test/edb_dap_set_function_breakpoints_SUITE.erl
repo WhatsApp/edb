@@ -92,7 +92,7 @@ test_simple_function_breakpoint(Config) ->
         Response
     ),
 
-    ok = edb_dap_test_support:configure(Client, []),
+    edb_dap_test_support:configure(Client, []),
 
     {ok, ThreadId, StackFrames} = spawn_and_wait_for_function_bp(Client, Peer, {foo, go, []}),
 
@@ -159,7 +159,7 @@ test_multiple_function_breakpoints(Config) ->
         Response
     ),
 
-    ok = edb_dap_test_support:configure(Client, []),
+    edb_dap_test_support:configure(Client, []),
 
     {ok, ThreadId1, ST1} = spawn_and_wait_for_function_bp(Client, Peer, {foo, go, []}),
     ?assertMatch([#{name := ~"foo:bar/1", line := 8} | _], ST1),
@@ -223,7 +223,7 @@ test_all_function_name_formats(Config) ->
         Response
     ),
 
-    ok = edb_dap_test_support:configure(Client, []),
+    edb_dap_test_support:configure(Client, []),
 
     {ok, ThreadId1, ST1} = spawn_and_wait_for_function_bp(Client, Peer, {foo, go, []}),
     ?assertMatch([#{name := ~"foo:bar/1", line := 8} | _], ST1),
@@ -253,7 +253,7 @@ test_error_invalid_name(Config) ->
         ],
         compile_flags => [debug_info, beam_debug_info]
     }),
-    ok = edb_dap_test_support:configure(Client, []),
+    edb_dap_test_support:configure(Client, []),
 
     Response = edb_dap_test_client:set_function_breakpoints(Client, #{
         breakpoints => [
@@ -284,7 +284,7 @@ test_error_invalid_name(Config) ->
 
 test_error_function_not_found(Config) ->
     {ok, Client, #{}} = edb_dap_test_support:start_session_via_launch(Config, #{}),
-    ok = edb_dap_test_support:configure(Client, []),
+    edb_dap_test_support:configure(Client, []),
 
     Response = edb_dap_test_client:set_function_breakpoints(Client, #{
         breakpoints => [#{name => ~"nonexistent:func/0"}]

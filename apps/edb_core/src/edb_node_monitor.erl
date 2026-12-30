@@ -319,7 +319,7 @@ handle_event(
     Data0
 ) ->
     Subs = maps:get(event_subscribers, Data0),
-    ok = edb_events:broadcast_from(nonode@nohost, {reverse_attach_timeout, ReverseAttachRef}, Subs),
+    edb_events:broadcast_from(nonode@nohost, {reverse_attach_timeout, ReverseAttachRef}, Subs),
     State1 = #{state => not_attached},
     {next_state, State1, Data0};
 handle_event(info, _, _State, _Data) ->
@@ -381,7 +381,7 @@ attach_impl(Node, AttachTimeout, From, State0, Data0) ->
                             {keep_state_and_data, {reply, From, ok}};
                         false ->
                             true = persistent_term:erase({?MODULE, attached_node}),
-                            ok = persistent_term:put({?MODULE, attached_node}, Node),
+                            persistent_term:put({?MODULE, attached_node}, Node),
                             gen_statem:reply(From, ok),
                             {keep_state_and_data, {reply, From, ok}}
                     end;
@@ -463,7 +463,7 @@ reverse_attach_notification_impl(
     case bootstrap_edb(Node, Subscribers, ReverseAttachCode, pause) of
         {error, BootstrapFailure} = Err ->
             State1 = #{state => not_attached},
-            ok = edb_events:broadcast_from(
+            edb_events:broadcast_from(
                 Node, {reverse_attach, ReverseAttachRef, {error, Node, {bootstrap_failed, BootstrapFailure}}}, Subs
             ),
             {next_state, State1, Data0, {reply, From, Err}};
@@ -478,7 +478,7 @@ reverse_attach_notification_impl(
                 multi_node_reverse_attach_code => ReverseAttachCode
             },
             persistent_term:put({?MODULE, attached_node}, Node),
-            ok = edb_events:broadcast_from(Node, {reverse_attach, ReverseAttachRef, {attached, Node}}, Subs),
+            edb_events:broadcast_from(Node, {reverse_attach, ReverseAttachRef, {attached, Node}}, Subs),
             {next_state, State1, Data0, {reply, From, ok}}
     end;
 reverse_attach_notification_impl(
@@ -496,13 +496,13 @@ reverse_attach_notification_impl(
     Subscribers = edb_events:subscribers(Subs),
     case bootstrap_edb(Node, Subscribers, ReverseAttachCode, pause) of
         {error, BootstrapFailure} = Err ->
-            ok = edb_events:broadcast_from(
+            edb_events:broadcast_from(
                 Node, {reverse_attach, ReverseAttachRef, {error, Node, {bootstrap_failed, BootstrapFailure}}}, Subs
             ),
             {next_state, State0, Data0, {reply, From, Err}};
         ok ->
             Nodes1 = Nodes0#{Node => []},
-            ok = edb_events:broadcast_from(Node, {reverse_attach, ReverseAttachRef, {attached, Node}}, Subs),
+            edb_events:broadcast_from(Node, {reverse_attach, ReverseAttachRef, {attached, Node}}, Subs),
             State1 = State0#{nodes => Nodes1},
             {next_state, State1, Data0, {reply, From, ok}}
     end;
@@ -634,7 +634,7 @@ bootstrap_edb(Node, Subscribers, ReverseAttachCode, PauseAction) ->
 
 -spec schedule_try_attach(node()) -> ok.
 schedule_try_attach(Node) ->
-    ok = gen_statem:cast(?MODULE, {try_attach, Node}).
+    gen_statem:cast(?MODULE, {try_attach, Node}).
 
 -spec schedule_try_attach_after(Delay :: non_neg_integer(), node()) -> ok.
 schedule_try_attach_after(Delay, Node) ->
@@ -705,7 +705,7 @@ call_edb_server(Request, State0, Data0) ->
     State1 :: state().
 handle_node_disconnection(Node, Reason, Data0, State0 = #{state := up}) ->
     #{event_subscribers := Subs} = Data0,
-    ok = edb_events:broadcast_from(Node, {nodedown, Node, Reason}, Subs),
+    edb_events:broadcast_from(Node, {nodedown, Node, Reason}, Subs),
 
     #{nodes := #{Node := _} = Nodes0, down_nodes := DownNodes0} = State0,
     Nodes1 = maps:remove(Node, Nodes0),

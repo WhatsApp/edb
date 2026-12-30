@@ -65,7 +65,7 @@ test_can_pause_and_continue(Config) ->
                 ]}
             ]
         }),
-    ok = edb_dap_test_support:configure(Client, [{FooSrc, [{line, 4}]}]),
+    edb_dap_test_support:configure(Client, [{FooSrc, [{line, 4}]}]),
     {ok, ThreadId, ST0} = edb_dap_test_support:spawn_and_wait_for_bp(Client, Peer, {foo, go, []}),
 
     % Sanity-check: we are on line 4

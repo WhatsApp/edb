@@ -84,7 +84,7 @@ test_reports_locals_scope(Config) ->
                 ]}
             ]
         }),
-    ok = edb_dap_test_support:configure(Client, [{FooSrc, [{line, 4}]}]),
+    edb_dap_test_support:configure(Client, [{FooSrc, [{line, 4}]}]),
     {ok, _ThreadId, ST} = edb_dap_test_support:spawn_and_wait_for_bp(Client, Peer, {foo, go, [42, 7]}),
     case ST of
         [#{id := TopFrameId} | _] ->
@@ -137,7 +137,7 @@ test_structured_variables(Config) ->
                 ]}
             ]
         }),
-    ok = edb_dap_test_support:configure(Client, [{FooSrc, [{line, 7}]}]),
+    edb_dap_test_support:configure(Client, [{FooSrc, [{line, 7}]}]),
     % eqwalizer:ignore Explicitly testing an improper list
     ImproperList = [1, 2 | {a, b}],
     {ok, _ThreadId, [#{id := TopFrameId} | _]} = edb_dap_test_support:spawn_and_wait_for_bp(
@@ -338,7 +338,7 @@ test_structured_variables_with_pagination(Config) ->
                 ]}
             ]
         }),
-    ok = edb_dap_test_support:configure(Client, [{FooSrc, [{line, 4}]}]),
+    edb_dap_test_support:configure(Client, [{FooSrc, [{line, 4}]}]),
 
     L = [10, 20, 30, 40, 50, 60, 70, 80, 90],
     T = {4, [], {6, 7}, 8, {}, 9},
@@ -495,7 +495,7 @@ test_reports_registers_scope_when_locals_not_available(Config) ->
                 ]}
             ]
         }),
-    ok = edb_dap_test_support:configure(Client, [{FooSrc, [{line, 4}]}]),
+    edb_dap_test_support:configure(Client, [{FooSrc, [{line, 4}]}]),
     {ok, _ThreadId, ST} = edb_dap_test_support:spawn_and_wait_for_bp(Client, Peer, {foo, go, [42, 7]}),
     case ST of
         [_, #{id := NonTopFrameId} | _] ->
@@ -545,7 +545,7 @@ test_reports_process_pid_info_in_process_scope(Config) ->
                 ]}
             ]
         }),
-    ok = edb_dap_test_support:configure(Client, [{FooSrc, [{line, 5}]}]),
+    edb_dap_test_support:configure(Client, [{FooSrc, [{line, 5}]}]),
     {ok, _ThreadId, [#{id := FrameId} | _]} = edb_dap_test_support:spawn_and_wait_for_bp(Client, Peer, {foo, go, [15]}),
 
     {ok, Inspector} = start_node_inspector(Config, Node, Cookie),
@@ -575,7 +575,7 @@ test_reports_process_registered_name_info_in_process_scope(Config) ->
                 ]}
             ]
         }),
-    ok = edb_dap_test_support:configure(Client, [{FooSrc, [{line, 4}, {line, 5}]}]),
+    edb_dap_test_support:configure(Client, [{FooSrc, [{line, 4}, {line, 5}]}]),
     {ok, ThreadId, [#{id := FrameId1} | _]} = edb_dap_test_support:spawn_and_wait_for_bp(Client, Peer, {foo, go, [10]}),
     ProcessVars1 = get_process_vars(Client, FrameId1),
 
@@ -612,7 +612,7 @@ test_reports_process_messages_info_in_process_scope(Config) ->
                 ]}
             ]
         }),
-    ok = edb_dap_test_support:configure(Client, [{FooSrc, [{line, 8}]}]),
+    edb_dap_test_support:configure(Client, [{FooSrc, [{line, 8}]}]),
     {ok, Inspector} = start_node_inspector(Config, Node, Cookie),
     {ok, _ThreadId, [#{id := FrameId} | _]} = edb_dap_test_support:spawn_and_wait_for_bp(Client, Peer, {foo, go, [10]}),
     ExpectedPidStr = inspect(Inspector, persistent_term, get, [go_runner_pid]),
@@ -657,7 +657,7 @@ test_reports_process_dictionary_info_in_process_scope(Config) ->
                 ]}
             ]
         }),
-    ok = edb_dap_test_support:configure(Client, [{FooSrc, [{line, 7}]}]),
+    edb_dap_test_support:configure(Client, [{FooSrc, [{line, 7}]}]),
     {ok, Inspector} = start_node_inspector(Config, Node, Cookie),
     {ok, _ThreadId, [#{id := FrameId} | _]} = edb_dap_test_support:spawn_and_wait_for_bp(
         Client, Peer, {foo, go, [10]}
@@ -715,7 +715,7 @@ test_reports_process_label_info_in_process_scope(Config) ->
                 ]}
             ]
         }),
-    ok = edb_dap_test_support:configure(Client, [{FooSrc, [{line, 4}, {line, 5}]}]),
+    edb_dap_test_support:configure(Client, [{FooSrc, [{line, 4}, {line, 5}]}]),
     {ok, ThreadId, [#{id := FrameId1} | _]} = edb_dap_test_support:spawn_and_wait_for_bp(Client, Peer, {foo, go, [10]}),
     ProcessVars1 = get_process_vars(Client, FrameId1),
 
@@ -749,7 +749,7 @@ test_reports_process_memory_usage_info_in_process_scope(Config) ->
                 ]}
             ]
         }),
-    ok = edb_dap_test_support:configure(Client, [{FooSrc, [{line, 5}]}]),
+    edb_dap_test_support:configure(Client, [{FooSrc, [{line, 5}]}]),
     {ok, _ThreadId, [#{id := TopFrameId} | _]} = edb_dap_test_support:spawn_and_wait_for_bp(
         Client, Peer, {foo, go, [10]}
     ),

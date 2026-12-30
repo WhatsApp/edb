@@ -50,7 +50,7 @@ init_per_testcase(_TestCase, Config) ->
     edb_test_support:new_peer_scope(Config).
 
 end_per_testcase(_TestCase, Config) ->
-    ok = edb_test_support:stop_all_peers(edb_test_support:peer_scope(Config)),
+    edb_test_support:stop_all_peers(edb_test_support:peer_scope(Config)),
     ok.
 
 escript_executable(Config) ->
@@ -70,13 +70,13 @@ escript_dap(Config) ->
     {ok, Client, #{peer := Peer, modules := #{Module := SourcePath}}} =
         edb_dap_test_support:start_session_via_launch(Config, #{modules => [{filename, "factorial.erl"}]}),
 
-    ok = edb_dap_test_support:configure(Client, [{SourcePath, [{line, 32}]}]),
+    edb_dap_test_support:configure(Client, [{SourcePath, [{line, 32}]}]),
 
     Response3 = edb_dap_test_client:threads(Client),
     ?assertMatch(#{request_seq := 5, type := response, success := true}, Response3),
 
     Line = 32,
-    ok = edb_dap_test_support:set_breakpoints(Client, SourcePath, [Line]),
+    edb_dap_test_support:set_breakpoints(Client, SourcePath, [Line]),
 
     spawn(fun() -> 120 = peer:call(Peer, Module, fact, [5]) end),
     {ok, [StoppedEvent]} = edb_dap_test_client:wait_for_event(~"stopped", Client),
@@ -170,7 +170,7 @@ escript_dap(Config) ->
         Response7
     ),
 
-    ok = edb_dap_test_support:set_breakpoints(Client, SourcePath, []),
+    edb_dap_test_support:set_breakpoints(Client, SourcePath, []),
 
     Response8 = edb_dap_test_client:continue(Client, #{threadId => ThreadId}),
     ?assertMatch(

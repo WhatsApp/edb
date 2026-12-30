@@ -93,5 +93,5 @@ test_it_works(_Config) ->
     ?assertEqual(FrameId1, edb_dap_id_mappings:pid_frame_to_frame_id(Frame1)),
     {ok, Frame1} = edb_dap_id_mappings:frame_id_to_pid_frame(FrameId1),
 
-    ok = gen_server:stop(edb_dap_thread_id_mappings),
-    ok = gen_server:stop(edb_dap_frame_id_mappings).
+    gen_server:stop(edb_dap_thread_id_mappings),
+    gen_server:stop(edb_dap_frame_id_mappings).
